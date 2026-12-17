@@ -361,14 +361,13 @@ upgrade_notes() {
     [[ -z $lines ]] || { echo "Commits it leaves out:"; sed 's/^/  /' <<< "$lines"; }
 }
 
-# gnoto upgrade [--yes] [<version>]: makes a version current, and hands over
+# gnoto upgrade [<version>]: makes a version current, and hands over
 # to its gnoto lint
 upgrade_main() {
-    local usage="Usage: gnoto upgrade [--yes] [<version>]" ref commit current repository label answer
+    local usage="Usage: gnoto upgrade [<version>]" ref commit current repository label
 
-    args_parse "$usage" "yes" "$@"
-    [[ ${#ARG_KEYS[@]} -eq 0 ]] || fail "gnoto upgrade takes --yes, not --${ARG_KEYS[0]}. $usage"
-    [[ ${#ARG_WORDS[@]} -le 1 ]] || fail "$usage"
+    args_parse "$usage" "" "$@"
+    [[ ${#ARG_KEYS[@]} -eq 0 && ${#ARG_WORDS[@]} -le 1 ]] || fail "$usage"
     [[ -n ${GNOTO_HELPER_DIR:-} && -d $GNOTO_HELPER_DIR ]] ||
         fail "gnoto upgrade needs the launcher's private directory, to run the new version's lint."
     code_version
@@ -390,14 +389,8 @@ upgrade_main() {
     cache_lock
     version_fetch "$repository" "$commit" || fail "Can't upgrade to $ref."
 
-    echo "Upgrading gnoto to $label${current:+, from $current}."
+    echo "Upgrading gnoto to ${label#at }${current:+, from $current}."
     upgrade_notes "$repository" "$current" "$commit"
-    if [[ -z ${ARG_FLAGS[yes]:-} ]]; then
-        [[ -t 0 ]] || fail "No terminal to confirm on. Add --yes to upgrade."
-        printf 'Make it the current version? Running and waiting jobs keep their own. [y/N] ' >&2
-        read -r answer || answer=""
-        [[ $answer == [yY]* ]] || fail "Not upgraded."
-    fi
     current_write "$commit" "$repository"
     echo "gnoto $label is the current version. Jobs already running or waiting keep their own versions."
     # The listener runs for good, so it's restarted to run the new version.

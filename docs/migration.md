@@ -682,7 +682,7 @@ What's built:
 - **`gnoto upgrade [--yes] [version]`** and **`gnoto prune [--yes]`**, as
   [design.md](design.md#versions-and-the-code-cache) describes. `prune` keeps any version used
   in the last hour, and every `.sif` until phase 5, because a local `.sif` can't be pulled
-  again.
+  again. Since 2026-12-17, at Daniel's call, `upgrade` never asks, and has no `--yes`.
 - **The test bed** has a repository of its own, `/tmp/gnoto.git`, which `testbed.sh repo`
   makes from this repo's `main` and `testbed.sh commit` adds the working tree to, as a test
   commit that goes nowhere else. `testbed.sh install` is now a clone of it at that commit,

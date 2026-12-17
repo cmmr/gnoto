@@ -136,7 +136,7 @@ if [[ $RESUME_ONLY == false ]]; then
     echo "      A $A, the install's; C $C, another image; B $B, main"
 
     echo "gnoto upgrade to a commit"
-    $GNOTO upgrade --yes "$C" > upgrade-c.log 2>&1
+    $GNOTO upgrade "$C" > upgrade-c.log 2>&1
     check "it makes C current" "$C" "$(current)"
     check "it lists the commit it adds" "yes" "$(grep -q 'Test: another gnoto image' upgrade-c.log && echo yes)"
     check "it runs C's lint" "yes" "$(grep -q "version: $C, the current one" upgrade-c.log && echo yes)"
@@ -154,7 +154,7 @@ if [[ $RESUME_ONLY == false ]]; then
     check "and so did its followup" "$DATA_DIR/versions/$C" "$(run_state "$J1" .code_dir.followup)"
 
     echo "main moves on: gnoto upgrade with no version"
-    $GNOTO upgrade --yes > upgrade-b.log 2>&1
+    $GNOTO upgrade > upgrade-b.log 2>&1
     check "with no release, it goes to main" "$B" "$(current)"
     check "new now pins B" "pipeline: ampliseq@$B" "$($GNOTO new ampliseq 2> /dev/null | grep '^pipeline:')"
     check "lint hands C's job file to C" "yes" \
@@ -197,7 +197,7 @@ if [[ $RESUME_ONLY == false ]]; then
         sleep 5
     done
     check "it's running" "Running" "$(run_status "$J2")"
-    $GNOTO upgrade --yes "$A" > upgrade-a.log 2>&1
+    $GNOTO upgrade "$A" > upgrade-a.log 2>&1
     check "going back is a pointer move" "$A" "$(current)"
     touch -d '2 hours ago' "$DATA_DIR"/versions/*/
     $GNOTO prune --yes > prune.log 2>&1
@@ -237,7 +237,7 @@ if [[ -n $J2 ]]; then
         "$($GNOTO resume "$J2" 2>&1 | grep -q "can't be resumed: it completed" && echo yes)"
 fi
 if [[ $RESUME_ONLY == false ]]; then
-    $GNOTO upgrade --yes "$B" > upgrade-b2.log 2>&1
+    $GNOTO upgrade "$B" > upgrade-b2.log 2>&1
     check "B is current again" "$B" "$(current)"
 fi
 $GNOTO resume "$J3" > resume.log 2>&1

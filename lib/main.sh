@@ -48,7 +48,7 @@ usage() {
     echo "       gnoto extend <uid> <YYYY-MM-DD|never>" >&2
     echo "       gnoto publish <uid>" >&2
     echo "       gnoto wrike [task_id]" >&2
-    echo "       gnoto upgrade [--yes] [<version>]" >&2
+    echo "       gnoto upgrade [<version>]" >&2
     echo "       gnoto prune [--yes]" >&2
     echo "       gnoto selftest [--dev] [--yes] [<pipeline> ...]" >&2
     echo "       gnoto exec [--dev] <command> [arguments]" >&2

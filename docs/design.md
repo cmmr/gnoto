@@ -312,14 +312,14 @@ own launcher. Its other files run only to fetch the current release when it has 
 yet, as the first command does, for `gnoto upgrade` then, and under `--dev`, which runs
 them as they stand for development.
 
-**Upgrading.** `gnoto upgrade [--yes] [version]` fetches the version's commit into
+**Upgrading.** `gnoto upgrade [version]` fetches the version's commit into
 `versions/`, the same way a job fetches its commit. Without a version, it's the newest
 release, the `v<major>.<minor>.<patch>` tag with the highest number, and until there's one,
 `main`'s current commit. It shows the release notes between the current release and the new
 one, from `CHANGELOG.md` in the new release, which say which pipelines' results changed, or,
-until there's a `CHANGELOG.md`, the commits the new version adds and leaves out. After
-confirmation, which `--yes` gives, it rewrites `<data_dir>/current` to name the new commit,
-by writing a temporary file and renaming it. Then it hands over to the new version's `lint`,
+until there's a `CHANGELOG.md`, the commits the new version adds and leaves out. Without
+asking, it rewrites `<data_dir>/current` to name the new commit, by writing a temporary
+file and renaming it. Then it hands over to the new version's `lint`,
 which reports units whose templates changed and drift between the Wrike form and the new
 `options.yaml`. When run as the units' account on their recorded host, it also restarts
 gnoto's systemd units. Otherwise it prints the command for that account to run.
@@ -476,7 +476,7 @@ that version's launcher once the image exits, as "Versions and the code cache" s
 | `gnoto extend <uid> <YYYY-MM-DD\|never>` | Keeps a run's results until that date, or for good | Yes |
 | `gnoto remove [--yes] <uid>...` | Deletes the results of one or more runs now and keeps their records, after one prompt listing them all. `--yes` skips the prompt, as the listener and the reconciliation scan do | Yes, after confirming |
 | `gnoto prune [--yes]` | Removes cached versions and images that no running or waiting job uses. `--yes` skips the prompt | Yes, after confirming |
-| `gnoto upgrade [--yes] [version]` | Fetches a version into `versions/`, the newest release when none is given, or `main` before there's one, shows what changed, then makes it current and runs its `lint`. `--yes` skips the prompt | Yes, after confirming |
+| `gnoto upgrade [version]` | Fetches a version into `versions/`, the newest release when none is given, or `main` before there's one, shows what changed, then makes it current and runs its `lint`, without asking | Yes |
 | `gnoto selftest [--dev] [--yes] [pipeline ...]` | Runs the fixture jobs from [fixtures.md](fixtures.md) that each pipeline's `selftest.yaml` lists, and compares their core tables with the reference copies the current release carries. `--dev` runs the install's own files and compares them with the last release's instead. `--yes` accepts fetching the databases and fixtures the jobs need | Only its own runs, and any fetch you accept |
 | `gnoto exec [--dev] <command>` | For development: runs any command in the image, with the stand-ins on `PATH`, at the current release or, with `--dev`, from the install's own files | Whatever the command does |
 

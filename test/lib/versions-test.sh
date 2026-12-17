@@ -171,21 +171,20 @@ upgrade() {
         GNOTO_HELPER_DIR=$WORK/helper upgrade_main "$@"
     ) < /dev/null 2>&1
 }
-OUT=$(upgrade --yes)
+OUT=$(upgrade)
 check "with no version, the newest release" "$V13" "$(current_commit)"
 check "says what it adds" "yes" "$(grep -q 'release 1.3.0' <<< "$OUT" && echo yes)"
 check "and hands over to its lint" $V13$'\nlint' "$(cat "$WORK/helper/handover")"
 rm -f "$WORK/helper/handover"
 check "the current one again" "gnoto 1.3.0 (commit $V13) is current already." "$(upgrade 1.3.0)"
 OUT=$(upgrade 1.2.0)
-check "without --yes or a terminal, nothing changes" "$V13" "$(current_commit)"
-check "and it says why" "yes" "$(grep -q 'Add --yes to upgrade' <<< "$OUT" && echo yes)"
-OUT=$(upgrade --yes 1.2.0)
-check "going back" "$V12" "$(current_commit)"
+check "going back, without asking" "$V12" "$(current_commit)"
 check "says what it leaves out" "yes" "$(grep -A1 'Commits it leaves out' <<< "$OUT" | grep -q 'release 1.3.0' && echo yes)"
-upgrade --yes main > /dev/null
+upgrade main > /dev/null
 check "a branch" "$MAIN" "$(current_commit)"
-check "a commit from before the version cache" "$MAIN" "$(upgrade --yes "$OLD" > /dev/null; current_commit)"
+check "a commit from before the version cache" "$MAIN" "$(upgrade "$OLD" > /dev/null; current_commit)"
+check "a commit is named plainly" "yes" "$(upgrade "$V12" | grep -q "^Upgrading gnoto to $V12, from $MAIN" && echo yes)"
+upgrade main > /dev/null
 rm -f "$WORK/helper/handover"
 
 echo "gnoto prune"

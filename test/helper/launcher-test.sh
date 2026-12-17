@@ -225,8 +225,8 @@ OUT=$(run_launcher dash "$DIR/gnoto" status x)
 check "no current version: the install's files fetch it first" "arg _current" \
     "$(grep -x 'arg _current' <<< "$OUT")"
 check "and the command waits for the hand-over" "" "$(grep -F 'arg status' <<< "$OUT")"
-OUT=$(run_launcher dash "$DIR/gnoto" upgrade --yes main)
-check "no current version: upgrade runs from the install's files" "arg upgrade arg --yes arg main" \
+OUT=$(run_launcher dash "$DIR/gnoto" upgrade main)
+check "no current version: upgrade runs from the install's files" "arg upgrade arg main" \
     "$(sed -n '/^arg upgrade$/,$p' <<< "$OUT" | grep '^arg' | tr '\n' ' ' | sed 's/ $//')"
 OUT=$(run_launcher STUB_HANDOVER="$COMMIT\ncurrent\n" dash "$DIR/gnoto" status 'a b')
 check "a hand-over with no copy to run" "gnoto: there's no copy of gnoto at $DIR/data/versions/$COMMIT/gnoto to run" \
