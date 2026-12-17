@@ -1620,6 +1620,20 @@ assignments took a failed AWS call, its error hidden, as the end of the command:
   now runs them as `lib/main.sh` does, which failed 29 checks before the fix, and passes
   259, with one for a profile that can't list certificates.
 
+With that fix, on 2026-12-17, the cluster set up the real services:
+
+- **`config s3`** made the stacks `gnoto-iam` and `gnoto-s3`, with a new bucket, a name in
+  a Route 53 zone and a certificate the account already had. All three of its checks
+  passed, and the bucket itself refuses an anonymous read.
+- **`config sqs`** made `gnoto-sqs`, without Get the data, since Globus isn't set up, and
+  the queue answers. The webhook's address refuses an unsigned post (401).
+- **`config wrike`** created the webhook as the bot, a Regular User who is the space's
+  admin, so the bot needs no account admin for it.
+
+The profile that deployed had `AdministratorAccess` only for the deploys. Not yet done: the
+systemd units, a real form request, and Globus, after which `config sqs --deploy` runs
+again to add Get the data, with deploy rights again.
+
 ### Phase 8: public release
 
 - Rewrite the docs for gnoto, cleaning them as they move. The old `docs/wrike/*` and

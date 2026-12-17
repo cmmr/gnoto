@@ -1877,9 +1877,6 @@ which run from their Apptainer files by SHA-256, as the notes on `containers.con
   ([quotas](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cloudfront-limits.html)),
   so a bigger deliverables zip needs a download test, or a link straight to S3. Deferred
   by Daniel on 2026-11-05.
-- **The bot's webhook:** whether a bot that's only the space's admin can create the
-  webhook on gnoto's folder. It made the space's folder and fields on CMMR's account; the
-  webhook waits on the SQS stack.
 - **Reproducibility itself:** which outputs are stable, including how thread count affects
   them, and whether built references rebuild identically. ampliseq's DADA2 tables for
   `16s-v4` came out byte-identical in the local test bed and on the cluster, with the same
