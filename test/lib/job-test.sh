@@ -522,7 +522,19 @@ check "or as a container sees it" "/a /c" "$(APPTAINER_BINDS="/a, /b:/c:ro" node
 OUT=$(APPTAINER_BINDS="$WORK" lint_directories)
 check "lint: names a path in apptainer.binds" "yes" "$(has "$OUT" "OK    $WORK: visible to containers")"
 OUT=$(APPTAINER_BINDS="$WORK/gone" lint_directories)
-check "and one you can't read" "yes" "$(has "$OUT" "FAIL  $WORK/gone: is in apptainer.binds, but you can't read it")"
+check "and one you can't read" "yes" "$(has "$OUT" "FAIL  $WORK/gone: you can't read it")"
+mkdir -p "$WORK/reads"
+check "and each of core.input_roots that's there, once" "/a,$WORK,$WORK/reads" \
+    "$(APPTAINER_BINDS="/a,$WORK" INPUT_ROOTS="$WORK/,$WORK/reads/,$WORK/gone" container_binds)"
+check "alone too" "$WORK/reads" "$(APPTAINER_BINDS="" INPUT_ROOTS="$WORK/reads" container_binds)"
+check "and nothing with neither" "" "$(APPTAINER_BINDS="" INPUT_ROOTS="" container_binds)"
+OUT=$(INPUT_ROOTS="$WORK/reads,$WORK/gone" lint_directories)
+check "lint: names each of core.input_roots, and warns of one that's missing" "yes yes" \
+    "$(has "$OUT" "OK    $WORK/reads: visible to containers") $(has "$OUT" "WARN  core.input_roots: $WORK/gone doesn't exist on this machine")"
+check "the node check looks for them" "test -e $WORK/reads" \
+    "$(APPTAINER_BINDS="" INPUT_ROOTS="$WORK/reads" node_check_script | grep -o 'test -e [^ ]*')"
+(cd "$WORK/site" && APPTAINER_BINDS="/a" INPUT_ROOTS="$WORK/reads" write_site_config)
+check "and Nextflow's tasks see them" "    runOptions = '-B $DB_DIR -B /a -B $WORK/reads'" "$(grep runOptions "$WORK/site/site.config")"
 OUT=$(PATH=$WORK/bin:$PATH APPTAINER_BINDS="$WORK/gone" SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
 check "a node without a path in apptainer.binds" "yes" "$(has "$OUT" "WARN  compute node good1: can't see $WORK/gone. gnoto's jobs avoid it")"
 OUT=$(PATH=$WORK/bin:$PATH APPTAINER_BINDS="$WORK" SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)

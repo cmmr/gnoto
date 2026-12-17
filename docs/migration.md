@@ -1652,6 +1652,9 @@ each path in `apptainer.binds`, and every check of the compute nodes to look for
 The first real form request was turned down, its FASTQs unseen: their directory had just
 gone in `apptainer.binds`, and the listener's container had started before that. The
 listener now stops when the settings change, and systemd starts it again with the new ones.
+At Daniel's call, `core.input_roots` no longer has to be repeated in `apptainer.binds`:
+the launcher, gnoto's own steps and Nextflow's tasks all see both settings' paths. `launcher-test.sh` passes 78, `job-test.sh` 184 and
+`integrations-test.sh` 272.
 
 Not yet done on the cluster: a real form request, a download through Get the data, and the
 finish test.

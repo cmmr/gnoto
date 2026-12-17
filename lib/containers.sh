@@ -6,7 +6,8 @@
 # Defines:     lock_image, container_sif, container_exec
 # Requires:    apptainer, through its stand-in; flock; fail from
 #              lib/utilities.sh, and lock_get from lib/params.sh
-# Env:         CODE_DIR, DATA_DIR, DB_DIR and APPTAINER_BINDS, from lib/env.sh
+# Env:         CODE_DIR, DATA_DIR, DB_DIR, APPTAINER_BINDS and INPUT_ROOTS, from
+#              lib/env.sh
 #
 # Images are pinned by digest in each pipeline's lock.yaml and pulled once into
 # <data_dir>/images, under a lock and by rename. An image gnoto builds itself
@@ -55,18 +56,34 @@ container_sif() {
     printf '%s' "$sif"
 }
 
+# The paths every container sees besides the data and database directories,
+# comma-separated: apptainer.binds, and each of core.input_roots that's there,
+# since Apptainer refuses to start with a missing path. The launcher binds the
+# same ones.
+container_binds() {
+    local binds=${APPTAINER_BINDS:-} root bound roots=()
+    binds=${binds// /}
+    IFS=, read -ra roots <<< "${INPUT_ROOTS:-}"
+    for root in ${roots[@]+"${roots[@]}"}; do
+        root=${root%/}
+        bound=,$DATA_DIR,$DB_DIR,$binds,
+        [[ -n $root && -e $root && $bound != *",$root,"* && $bound != *",$root/,"* ]] || continue
+        binds+=${binds:+,}$root
+    done
+    printf '%s' "$binds"
+}
+
 # Runs a command in an image: container_exec <address> [-B <path>]... <command> ...
-# Binds the data and database directories and apptainer.binds, plus any
+# Binds the data and database directories and container_binds' paths, plus any
 # -B paths, each at its own path. Returns the command's exit code.
 container_exec() {
-    local sif home status
+    local sif home status shared
     local binds=(-B "$DATA_DIR" -B "$DB_DIR")
 
     sif=$(container_sif "$1") || exit 1
     shift
-    if [[ -n "${APPTAINER_BINDS:-}" ]]; then
-        binds+=(-B "$APPTAINER_BINDS")
-    fi
+    shared=$(container_binds)
+    [[ -z $shared ]] || binds+=(-B "$shared")
     while [[ "${1:-}" == -B ]]; do
         binds+=(-B "$2")
         shift 2

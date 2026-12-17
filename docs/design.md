@@ -188,11 +188,13 @@ host binaries expect.
 **Rules that follow:**
 
 - **Same paths inside and outside.** The install directory, `core.data_dir`,
-  `core.db_dir`, `globus.dir`, `apptainer.binds` and every FASTQ are bound at their
-  host paths, and `lint` checks this. `globus.dir` is bound only with Globus on, and only
-  on a machine that has it: Apptainer won't start with a missing path, so a path in
-  `apptainer.binds` has to be on every machine gnoto runs on. `lint` names each one, and
-  its check of the compute nodes looks for them too.
+  `core.db_dir`, `core.input_roots`, `globus.dir` and `apptainer.binds` are bound at their
+  host paths, and `lint` checks this. Apptainer won't start with a missing path, so a path
+  in `apptainer.binds` has to be on every machine gnoto runs on, while one in
+  `core.input_roots`, or `globus.dir`, which is bound only with Globus on, is left out on a
+  machine without it. `apptainer.binds` is for what those settings don't cover, such as
+  FASTQs only command-line jobs read. `lint` names each path, and its check of the compute
+  nodes looks for both settings' paths.
 - **Code stays out of the image.** It's bound in from the version cache, so a
   script change needs no new image.
 - **Clean environment.** Jobs enter the image with `--cleanenv`, so host variables
@@ -208,8 +210,8 @@ host binaries expect.
   the same awk, `jq` and Nextflow. `IMAGE` is a plain one-line file because the
   `sh` launcher has to read it before it can use `yq`.
 - **Bootstrap settings.** Before it can start the image, the launcher also needs
-  `core.data_dir`, `core.db_dir`, `apptainer.enabled`, `apptainer.bin_dir`,
-  `apptainer.binds`, `slurm.enabled`, `slurm.bin_dir`, `slurm.conf`, `globus.enabled` and
+  `core.data_dir`, `core.db_dir`, `core.input_roots`, `apptainer.enabled`,
+  `apptainer.bin_dir`, `apptainer.binds`, `slurm.enabled`, `slurm.bin_dir`, `slurm.conf`, `globus.enabled` and
   `globus.dir`. It reads just those
   with a small awk that accepts only `key: "value"`, `key: true` and `key: false` lines
   under their section, and `lint` checks with `yq` that both parsers agree. It puts the two
@@ -578,7 +580,8 @@ can't, puts its own node on the list, by Slurm's name for it.
 
 **Nodes gnoto's jobs avoid.** `<data_dir>/excluded-nodes` lists the nodes that failed a
 check, one line each, with the date each was added and why. A node passes when it can see
-and write `core.data_dir`, see `core.db_dir` and every path in `apptainer.binds`, and use
+and write `core.data_dir`, see `core.db_dir` and every path in `apptainer.binds` and
+`core.input_roots`, and use
 `flock` in `core.data_dir`, any of which fails every job Slurm puts there, and when its `/tmp` has `slurm.min_tmp` free, 50 GB
 by default, since other jobs can fill it and tools inside a task write there. Lustre, for
 one, needs its `flock` mount option. Three checks ask the nodes Slurm is starting jobs on,

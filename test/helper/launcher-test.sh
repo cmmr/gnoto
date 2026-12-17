@@ -107,10 +107,21 @@ globus_case() {
     launch "$dir" | binds | sed "s|^$dir $dir/data $dir/data/db [^ ]*||; s/^ //"
 }
 check "globus.dir is bound with Globus on" "$WORK/shared" "$(globus_case globus-on true "$WORK/shared/" "")"
-check "beside apptainer.binds" "/a,/b $WORK/shared" "$(globus_case globus-binds true "$WORK/shared" /a,/b)"
+check "beside apptainer.binds" "/a,/b,$WORK/shared" "$(globus_case globus-binds true "$WORK/shared" /a,/b)"
 check "once, when apptainer.binds has it already" "/a,$WORK/shared" "$(globus_case globus-twice true "$WORK/shared/" "/a,$WORK/shared")"
 check "not with Globus off" "" "$(globus_case globus-off false "$WORK/shared" "")"
 check "nor on a machine without it" "" "$(globus_case globus-missing true "$WORK/nosuch" "")"
+mkdir -p "$WORK/reads" "$WORK/more reads"
+roots_case() {
+    local dir
+    dir=$(install_case "$1" "$(printf 'core:\n  input_roots: "%s"\napptainer:\n  binds: "%s"' "$2" "$3")")
+    launch "$dir" | binds | sed "s|^$dir $dir/data $dir/data/db [^ ]*||; s/^ //"
+}
+check "core.input_roots are bound" "$WORK/reads,$WORK/more reads" "$(roots_case roots "$WORK/reads/,$WORK/more reads" "")"
+check "beside apptainer.binds, each once" "/a,$WORK/reads,$WORK/more reads" \
+    "$(roots_case roots-binds "$WORK/reads,$WORK/more reads" "/a,$WORK/reads")"
+check "nor one that's bound as gnoto's own" "/a" "$(roots_case roots-own "$WORK/roots-own/data" /a)"
+check "nor one this machine doesn't have" "/a" "$(roots_case roots-missing "$WORK/nosuch" /a)"
 check "settings: data directory passed in" "env APPTAINERENV_GNOTO_DATA_DIR=$WORK/elsewhere" \
     "$(grep '^env APPTAINERENV_GNOTO_DATA_DIR=' <<< "$OUT")"
 check "settings: slurm.bin_dir first on the host PATH" "host PATH=/opt/slurm/bin:$WORK/stub/bin:/usr/bin:/bin" \

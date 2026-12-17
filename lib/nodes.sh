@@ -8,14 +8,14 @@
 # Requires:    lint_ok, lint_warn, lint_fail and lint_list from lib/lint.sh;
 #              excluded_nodes, excluded_nodes_update, slurm_exclude_list,
 #              no_node_left and scheduler_kind from lib/scheduler.sh; human_size
-#              from lib/utilities.sh; sinfo, sbatch, squeue, scancel and ssh
+#              from lib/utilities.sh; container_binds from lib/containers.sh; sinfo, sbatch, squeue, scancel and ssh
 #              through their stand-ins
 # Env:         DATA_DIR, DB_DIR, SLURM_PARTITION, SLURM_ACCOUNT and
-#              SLURM_MIN_TMP, and APPTAINER_BINDS, from lib/env.sh
+#              SLURM_MIN_TMP, from lib/env.sh
 #
 # A node fails the check when it can't see or write the data directory, see
-# the database directory or a path in apptainer.binds, or use flock in the data
-# directory, any of which fails every job Slurm puts there, or when its /tmp
+# the database directory or a path in apptainer.binds or core.input_roots, or
+# use flock in the data directory, any of which fails every job Slurm puts there, or when its /tmp
 # has less free than slurm.min_tmp, since tools inside a task write there. Over ssh, a node fails
 # too when ssh can't reach it but reaches others. A node that fails goes on
 # <data_dir>/excluded-nodes, which every job gnoto submits avoids, and one that
@@ -72,13 +72,12 @@ nodes_min_tmp_kb() {
     }'
 }
 
-# The paths in apptainer.binds, one per line, as the host has them, or with
+# The paths container_binds gives, one per line, as the host has them, or with
 # "inside", as a container does: nodes_binds [inside]
 nodes_binds() {
     local bind binds=() from to
-    IFS=, read -ra binds <<< "${APPTAINER_BINDS:-}"
+    IFS=, read -ra binds <<< "$(container_binds)"
     for bind in ${binds[@]+"${binds[@]}"}; do
-        bind=${bind// /}
         IFS=: read -r from to _ <<< "$bind"
         [[ -z ${1:-} || -z $to ]] || from=$to
         [[ -z $from ]] || printf '%s\n' "$from"
@@ -417,7 +416,7 @@ nodes_begin() {
     fi
     if [[ ! $DATA_DIR$DB_DIR$(nodes_binds | tr -d '\n') =~ ^[A-Za-z0-9_./-]+$ ]]; then
         [[ -n ${NODES_BRIEF:-} ]] ||
-            lint_warn "compute nodes: not checked, as core.data_dir, core.db_dir or apptainer.binds holds a character the check can't pass"
+            lint_warn "compute nodes: not checked, as core.data_dir, core.db_dir, core.input_roots or apptainer.binds holds a character the check can't pass"
         return 1
     fi
     if (( ${#NODE_NAMES[@]} == 0 )); then

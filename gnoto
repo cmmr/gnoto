@@ -30,10 +30,10 @@
 # gnoto exec --dev); when no current version has a copy yet, when they fetch it
 # first; and for gnoto upgrade then.
 #
-# Before the image can start, it needs ten settings, which it reads from
-# config.yaml with its own awk: core.data_dir, core.db_dir, and apptainer's and
-# slurm's enabled and bin_dir, apptainer.binds, slurm.conf, and globus's enabled
-# and dir. Only lines written as   key: "value",   key: true   or   key: false
+# Before the image can start, it needs eleven settings, which it reads from
+# config.yaml with its own awk: core.data_dir, core.db_dir, core.input_roots,
+# apptainer's and slurm's enabled and bin_dir, apptainer.binds, slurm.conf, and
+# globus's enabled and dir. Only lines written as   key: "value",   key: true   or   key: false
 # under their section count. config.yaml is optional: without it, or for a setting it leaves unset,
 # the data directory is <install>/data, and Apptainer and Slurm come from PATH.
 # Slurm's settings count only when slurm.enabled is true. gnoto config writes
@@ -169,6 +169,7 @@ fi
 BOOTSTRAP=
 DATA_DIR=$INSTALL_DIR/data
 DB_DIR=
+INPUT_ROOTS=
 APPTAINER_ENABLED=
 APPTAINER_BIN_DIR=
 BINDS=
@@ -179,13 +180,14 @@ GLOBUS_ENABLED=
 GLOBUS_DIR=
 if [ -e "$CONFIG" ]; then
     [ -r "$CONFIG" ] || die "can't read $CONFIG"
-    for SETTING in core.data_dir core.db_dir apptainer.enabled apptainer.bin_dir apptainer.binds \
-        slurm.enabled slurm.bin_dir slurm.conf globus.enabled globus.dir; do
+    for SETTING in core.data_dir core.db_dir core.input_roots apptainer.enabled apptainer.bin_dir \
+        apptainer.binds slurm.enabled slurm.bin_dir slurm.conf globus.enabled globus.dir; do
         VALUE=$(bootstrap_setting "${SETTING%%.*}" "${SETTING#*.}") ||
             die "config.yaml: write $SETTING as   ${SETTING#*.}: \"value\"   under ${SETTING%%.*}:, with the value in double quotes, or true or false"
         case $SETTING in
             core.data_dir) DATA_DIR=${VALUE:-$INSTALL_DIR/data} ;;
             core.db_dir) DB_DIR=$VALUE ;;
+            core.input_roots) INPUT_ROOTS=$VALUE ;;
             apptainer.enabled) APPTAINER_ENABLED=$VALUE ;;
             apptainer.bin_dir) APPTAINER_BIN_DIR=$VALUE ;;
             apptainer.binds) BINDS=$VALUE ;;
@@ -193,7 +195,7 @@ if [ -e "$CONFIG" ]; then
             slurm.bin_dir) SLURM_BIN_DIR=$VALUE ;;
             slurm.conf) SLURM_CONF_SETTING=$VALUE ;;
             globus.enabled) GLOBUS_ENABLED=$VALUE ;;
-            globus.dir) GLOBUS_DIR=${VALUE%/} ;;
+            globus.dir) GLOBUS_DIR=$VALUE ;;
         esac
         BOOTSTRAP="$BOOTSTRAP$SETTING=$VALUE
 "
@@ -399,18 +401,30 @@ export GNOTO_INSTALL_DIR
 sh "$CODE_DIR/host/helper.sh" "$PRIVATE" < /dev/null &
 HELPER_PID=$!
 
+# Adds a path to BINDS, unless it's bound already. A missing one is left out,
+# since Apptainer refuses to start with a missing path.
+add_bind() {
+    [ -n "${1%/}" ] && [ -e "$1" ] || return 0
+    case ",$INSTALL_DIR,$DATA_DIR,$DB_DIR,$BINDS," in
+        *",${1%/},"* | *",${1%/}/,"*) ;;
+        *) BINDS=${BINDS:+$BINDS,}${1%/} ;;
+    esac
+}
+
 # Runs lib/main.sh in the image with the arguments given, and sets STATUS.
 # Every path is bound at its host path, so a path means the same inside and
-# out. globus.dir is left out where it's missing, since Apptainer refuses to
-# start with a missing path, and when apptainer.binds has it already.
+# out. Besides gnoto's own directories, those are apptainer.binds, each of
+# core.input_roots, and globus.dir with Globus on.
 run_image() {
     set -- "$SIF" /bin/bash "$CODE_DIR/lib/main.sh" "$@"
-    if [ "$GLOBUS_ENABLED" = true ] && [ -n "$GLOBUS_DIR" ] && [ -d "$GLOBUS_DIR" ]; then
-        case ",$BINDS," in
-            *",$GLOBUS_DIR,"* | *",$GLOBUS_DIR/,"*) ;;
-            *) set -- -B "$GLOBUS_DIR" "$@" ;;
+    while [ -n "$INPUT_ROOTS" ]; do
+        add_bind "${INPUT_ROOTS%%,*}"
+        case $INPUT_ROOTS in
+            *,*) INPUT_ROOTS=${INPUT_ROOTS#*,} ;;
+            *) INPUT_ROOTS= ;;
         esac
-    fi
+    done
+    [ "$GLOBUS_ENABLED" != true ] || add_bind "$GLOBUS_DIR"
     if [ -n "$BINDS" ]; then
         set -- -B "$BINDS" "$@"
     fi

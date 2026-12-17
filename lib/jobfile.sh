@@ -708,7 +708,8 @@ sheet_problem() {
 job_check_samplesheet() {
     local json=$1 sheet dir line number=0 sample fq1 fq2 extra fq layout="" samples=0 files=0 bytes=0 size
     local -A seen=() sample_layout=()
-    local errors=0 one_layout
+    local errors=0 one_layout setting=apptainer.binds
+    [[ ${JOB_FORM:-} != true ]] || setting=core.input_roots
 
     sheet=$(jq -r '.samplesheet // "" | tostring' <<< "$json")
     [[ -n $sheet ]] || return 0
@@ -756,7 +757,7 @@ job_check_samplesheet() {
                 [[ -e $fq || -z $(db_entry_for "db:${fq#"$DB_DIR"/}") ]] || continue
             fi
             if [[ ! -f $fq ]]; then
-                sheet_problem "$fq doesn't exist, or isn't under a path gnoto can see. If it exists, add its directory to apptainer.binds"
+                sheet_problem "$fq doesn't exist, or isn't under a path gnoto can see. If it exists, add its directory to $setting"
             elif [[ ! -r $fq ]]; then
                 sheet_problem "can't read $fq"
             elif [[ ! -s $fq ]]; then

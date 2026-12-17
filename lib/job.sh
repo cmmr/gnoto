@@ -273,9 +273,8 @@ write_site_config() {
         memory=$(awk '/^MemTotal:/ { printf "%d.GB", $2 / 1048576 }' /proc/meminfo 2> /dev/null) &&
             [[ -n $memory ]] && limits+=("memory: $memory")
     fi
-    IFS=, read -ra bind <<< "${APPTAINER_BINDS:-}"
+    IFS=, read -ra bind <<< "$(container_binds)"
     for bind in ${bind[@]+"${bind[@]}"}; do
-        bind=${bind// /}
         [[ -z $bind ]] || binds+=" -B $bind"
     done
     {

@@ -137,10 +137,10 @@ lint_config_file() {
 
     lint_config_keys "$config"
 
-    # The launcher reads ten settings with its own awk, before it can start
+    # The launcher reads eleven settings with its own awk, before it can start
     # the image that holds yq. Both must read them the same way.
-    for setting in core.data_dir core.db_dir apptainer.enabled apptainer.bin_dir apptainer.binds \
-        slurm.enabled slurm.bin_dir slurm.conf globus.enabled globus.dir; do
+    for setting in core.data_dir core.db_dir core.input_roots apptainer.enabled apptainer.bin_dir \
+        apptainer.binds slurm.enabled slurm.bin_dir slurm.conf globus.enabled globus.dir; do
         yq_value=$(SECTION=${setting%%.*} KEY=${setting#*.} \
             yq '.[strenv(SECTION)][strenv(KEY)] // "" | tostring' "$config" 2> /dev/null) || yq_value=""
         boot_value=$(sed -n "s/^${setting//./\\.}=//p" <<< "${GNOTO_BOOTSTRAP:-}")
@@ -160,7 +160,7 @@ mapped_gid() {
 }
 
 lint_directories() {
-    local dir name probe ours theirs
+    local dir name probe ours theirs roots=()
     ours=$(mapped_gid "$INSTALL_DIR/config.yaml")
     [[ -e $INSTALL_DIR/config.yaml ]] || ours=$(mapped_gid "$INSTALL_DIR")
     for name in DATA_DIR DB_DIR ${GLOBUS_ENABLED:+GLOBUS_DIR}; do
@@ -183,9 +183,14 @@ lint_directories() {
         if [[ -r $dir || -x $dir ]]; then
             lint_ok "$dir: visible to containers"
         else
-            lint_fail "$dir: is in apptainer.binds, but you can't read it"
+            lint_fail "$dir: you can't read it"
         fi
     done < <(nodes_binds inside)
+    IFS=, read -ra roots <<< "${INPUT_ROOTS:-}"
+    for dir in ${roots[@]+"${roots[@]}"}; do
+        [[ -z $dir || -e $dir ]] ||
+            lint_warn "core.input_roots: $dir doesn't exist on this machine, so form requests can't read FASTQs there"
+    done
     if (exec 9>> "$DATA_DIR/.lint.lock" && flock -w 5 9) 2> /dev/null; then
         lint_ok "flock: works in $DATA_DIR here"
     else
