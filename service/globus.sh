@@ -35,7 +35,7 @@ GLOBUS_RULE_LIMIT=1000
 # Fails when the client can't list them.
 globus_rules() {
     local json
-    json=$(gnoto_globus endpoint permission list "$GLOBUS_UUID" -F json 2>&1) || { printf '%s' "$json" >&2; return 1; }
+    json=$(gnoto_globus endpoint permission list "$GLOBUS_UUID" -F json 2>&1) || { printf '%s\n' "$json" >&2; return 1; }
     jq -r '.DATA[]? | [.id, .principal_type, .path] | @tsv' <<< "$json"
 }
 
@@ -71,11 +71,11 @@ config_globus_step() {
     [[ -n ${GLOBUS_DIR:-} && -n ${GLOBUS_UUID:-} && -n ${GLOBUS_URL:-} ]] ||
         fail "globus needs dir, uuid and url, from the guest collection made by hand."
     [[ -n ${GLOBUS_CLI_CLIENT_ID:-} && -n ${GLOBUS_CLI_CLIENT_SECRET:-} ]] ||
-        fail "globus needs cli_client_id and cli_client_secret, from a client registered for gnoto."
+        fail "globus needs cli_client_id and cli_client_secret, from a service account registered for gnoto at app.globus.org/settings/developers. Its page shows the client ID, and Add Client Secret makes the secret."
+    [[ $GLOBUS_URL =~ ^https?:// ]] || fail "globus.url is $GLOBUS_URL, and should start with https://."
     [[ ${GLOBUS_RUN_PREFIX:-gnoto} =~ ^[A-Za-z0-9._-]+$ ]] || fail "globus.run_prefix should be one folder name, such as gnoto."
-    gnoto_globus endpoint show "$GLOBUS_UUID" > /dev/null ||
-        fail "The client can't see the collection $GLOBUS_UUID. Check its credentials, and $(globus_role_advice)"
-    rules=$(globus_rules) || fail "The client can't list the collection's permissions. $(globus_role_advice)"
+    rules=$(globus_rules) ||
+        fail "gnoto's client can't list the permissions of the collection $GLOBUS_UUID. Check globus.uuid, and the client's ID and secret. $(globus_role_advice)"
     exposing=$(globus_exposing_rules "$rules")
     if [[ -n $exposing ]]; then
         fail "These permissions let anyone signed in to Globus list the runs in /${GLOBUS_RUN_PREFIX:-gnoto}/ and download them. Delete each with globus endpoint permission delete $GLOBUS_UUID <id>:"$'\n'"$exposing"
@@ -119,6 +119,8 @@ lint_globus() {
         lint_fail "globus: is on, and needs dir, uuid and url. $(gnoto_command config globus) asks for them"
         return 0
     fi
+    [[ $GLOBUS_URL =~ ^https?:// ]] ||
+        lint_fail "globus: globus.url is $GLOBUS_URL, and should start with https://, or the links to a run's data don't work"
     for name in ${GLOBUS_PIPELINES//,/ }; do
         [[ $name =~ ^[a-z][a-z0-9_]*$ && -f $CODE_DIR/pipelines/$name/pipeline.sh ]] ||
             lint_fail "globus: globus.pipelines names $name, which isn't a pipeline"

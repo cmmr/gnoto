@@ -7,7 +7,8 @@
 #              gnoto config s3|sqs [--deploy] [--dry-run] [--yes], gnoto
 #              config systemd and gnoto config slurm --probe
 # Defines:     config_main, config_set, config_add_section, config_get,
-#              config_has_section, config_choose, config_text, config_yes,
+#              config_has_section, config_choose, config_text,
+#              config_read_secret, config_yes,
 #              config_confirm, config_proceed, generated_set, run_id_salt
 # Requires:    yq, flock; the settings and helpers from lib/env.sh, which loads
 #              each section's declarations from lib/config/; args_parse from
@@ -301,15 +302,23 @@ config_choose() {
     done
 }
 
+# Reads a secret into ANSWER without showing it, saying whether there's one now,
+# $1, and then how much was typed or pasted
+config_read_secret() {
+    local shown=none
+    [[ -z $1 ]] || shown=set
+    read -r -s -p "  [$shown, hidden as you type] " ANSWER || fail "No answer, so nothing more was written."
+    echo >&2
+    [[ -z $ANSWER ]] || echo "  Read ${#ANSWER} characters." >&2
+}
+
 # config_text <question> <suggestion> [secret]: sets ANSWER to what's typed, or
-# the suggestion. A secret isn't shown as it's typed.
+# the suggestion. A secret goes through config_read_secret.
 config_text() {
     local shown=${2:-none}
     printf '%s\n' "$1" >&2
     if [[ -n ${3:-} ]]; then
-        [[ -z $2 ]] || shown="set, hidden"
-        read -r -s -p "  [$shown] " ANSWER || fail "No answer, so nothing more was written."
-        echo >&2
+        config_read_secret "$2"
     else
         read -r -e -p "  [$shown] " ANSWER || fail "No answer, so nothing more was written."
     fi
@@ -360,6 +369,10 @@ config_check() {
     fi
     case $type in
         int) [[ -z $value || $value =~ ^[0-9]+$ ]] || { echo "Give a whole number."; return 1; } ;;
+        url)
+            [[ -z $value || $value =~ ^https?://[^/[:space:]]+[^[:space:]]*$ ]] ||
+                { echo "Give a whole web address, starting with https://."; return 1; }
+            ;;
         path) [[ -z $value || $value == /* ]] || { echo "Give an absolute path."; return 1; } ;;
         paths)
             [[ -z $value || ",$value," =~ ^(,/[^,]+)+,$ ]] ||
@@ -387,9 +400,7 @@ config_ask() {
         printf '%s\n' "${CONFIG_QUESTION[$section.$key]}" >&2
         shown=${suggestion:-none}
         if [[ $type == secret ]]; then
-            [[ -z $suggestion ]] || shown="set, hidden"
-            read -r -s -p "  [$shown] " ANSWER || fail "No answer, so nothing more was written."
-            echo >&2
+            config_read_secret "$suggestion"
         else
             read -r -e -p "  [$shown] " ANSWER || fail "No answer, so nothing more was written."
         fi

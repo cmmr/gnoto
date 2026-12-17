@@ -83,8 +83,8 @@ config_section() {
 
 # Declares a setting: its section, key, type, default, and the question gnoto
 # config asks for it, or none for one it never asks for, which gnoto fills in
-# itself unless a site sets it. The types are bool, int, text, secret, path (on
-# the host), paths (comma-separated) and dir (a directory gnoto writes to). A
+# itself unless a site sets it. The types are bool, int, text, secret, url, path
+# (on the host), paths (comma-separated) and dir (a directory gnoto writes to). A
 # subsection's setting joins its path with underscores: aws.s3.bucket is
 # AWS_S3_BUCKET.
 config_setting() {

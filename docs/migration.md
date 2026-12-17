@@ -1630,6 +1630,13 @@ With that fix, on 2026-12-17, the cluster set up the real services:
 - **`config wrike`** created the webhook as the bot, a Regular User who is the space's
   admin, so the bot needs no account admin for it.
 
+- **`config globus`** stopped at its first call: globus-cli's `endpoint show` refuses a
+  guest collection, which the tests' stand-in had allowed. Listing the collection's
+  permissions, which takes one, now does that check. A web address given without
+  `https://` had gone in as it was, and is now turned down, by `lint` too. The client's ID
+  is shown as it's typed, and a secret's prompt says it's hidden and how much it read.
+  `integrations-test.sh`, which hadn't run `config globus`, does now, and passes 270.
+
 The profile that deployed had `AdministratorAccess` only for the deploys. Not yet done: the
 systemd units, a real form request, and Globus, after which `config sqs --deploy` runs
 again to add Get the data, with deploy rights again.

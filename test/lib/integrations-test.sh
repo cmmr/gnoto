@@ -102,7 +102,8 @@ RULES=$GLOBUS_STANDIN/globus-rules
 touch "$RULES"
 echo "${GLOBUS_CLI_CLIENT_ID:-}" > "$GLOBUS_STANDIN/globus-client"
 case "$1 $2 $3" in
-    "endpoint show "*) echo '{"display_name": "stand-in"}' ;;
+    # As globus-cli does for a guest collection
+    "endpoint show "*) echo "Expected $3 to be an endpoint ID." >&2; exit 3 ;;
     "endpoint permission create")
         path=${4#*:}
         type=anonymous
@@ -1020,6 +1021,42 @@ out=$( (set -eo pipefail; PATH=$WORK/fakebin:$PATH; CONFIG_YES=1 GLOBUS_APP_CLIE
 check "without the app, Get the data's parameters are empty, which leaves it out" "yes yes" \
     "$(grep -qx 'GlobusClientId=' "$FAKE_AWS/gnoto-sqs.args" && echo yes) $(grep -qx 'ResultsBucket=' "$FAKE_AWS/gnoto-sqs.args" && echo yes)"
 check "the run prefix's address, with access.html at its root" "$S3/$PREFIX/access.html" "$(s3_access_url)"
+
+echo "gnoto config globus"
+fresh_install ig
+mkdir -p "$WORK/ig/globus"
+: > "$WORK/globus-rules"
+globus_settings=(--dir="$WORK/ig/globus/" --uuid=00000000-0000-0000-0000-000000000000
+    --cli_client_id=test-client --app_client_id=11111111-1111-1111-1111-111111111111)
+out=$(deploying ig globus "${globus_settings[@]}" --url=globus.example.invalid --yes)
+check "config globus turns down a web address without https://, writing nothing" "yes no" \
+    "$(has "$out" "--url: Give a whole web address, starting with https://.") $(yq -e .globus "$WORK/ig/install/config.yaml" > /dev/null 2>&1 && echo yes || echo no)"
+out=$(deploying ig globus "${globus_settings[@]}" --url=https://globus.example.invalid --yes)
+check "without the client's secret, it says where to make one" "yes" "$(has "$out" "Add Client Secret makes the secret")"
+out=$(deploying ig globus --cli_client_secret=test-secret --yes)
+check "with it, it makes the run folder and tests sharing a folder on the guest collection" "yes yes" \
+    "$(has "$out" "gnoto's client can share a run with the identity a reader signs in with") $(exists "$WORK/ig/globus/gnoto")"
+check "leaving no test folder or permission" "0 0" \
+    "$(find "$WORK/ig/globus/gnoto" -mindepth 1 | wc -l) $(grep -c . "$WORK/globus-rules")"
+check "then says what makes Get the data's address" "yes" "$(has "$out" "config sqs --deploy makes, now that globus.app_client_id is set")"
+yq -i '.globus.url = "globus.example.invalid"' "$WORK/ig/install/config.yaml"
+out=$(deploying ig globus --yes)
+check "a web address without https:// already in config.yaml stops it" "yes" "$(has "$out" "globus.url is globus.example.invalid, and should start with https://")"
+out=$(GLOBUS_URL=globus.example.invalid lint_globus)
+check "and fails lint" "yes" "$(has "$out" "FAIL  globus: globus.url is globus.example.invalid")"
+check "the client's ID stays out of the environment" "" "$(printenv GLOBUS_CLI_CLIENT_ID)"
+asking() {
+    printf '%s\n' "$3" | GNOTO_INSTALL_DIR=$WORK/ig/install CODE=$CODE KEY=$1 HAVE=$2 script -qec \
+        "bash -euo pipefail -c 'source \"\$CODE/lib/env.sh\" && source \"\$CODE/lib/config.sh\" && config_ask globus \"\$KEY\" \"\$HAVE\" && echo \"answer=\$ANSWER\"'" /dev/null 2>&1 | tr -d '\r'
+}
+out=$(asking cli_client_secret "" pasted-secret)
+check "a secret's prompt says it's hidden, and how much was pasted" "yes yes yes" \
+    "$(has "$out" "[none, hidden as you type]") $(has "$out" "Read 13 characters.") $(has "$out" "answer=pasted-secret")"
+out=$(asking cli_client_secret had-one "")
+check "Enter keeps the one that's there, without showing it before" "yes yes" \
+    "$(has "$out" "[set, hidden as you type]") $(has "$out" "answer=had-one")"
+out=$(asking cli_client_id test-client "")
+check "the client's ID is shown" "yes" "$(has "$out" "[test-client]")"
 
 echo "settings gnoto fills in"
 mkdir -p "$WORK/fill/install" "$WORK/fill/data"
