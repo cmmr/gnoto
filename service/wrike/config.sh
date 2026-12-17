@@ -381,11 +381,11 @@ config_wrike_step() {
     while IFS= read -r field; do
         have=$(jq -c --arg title "$(jq -r .title <<< "$field")" 'first(.[] | select(.title == $title)) // empty' <<< "$existing")
         if [[ -z $have ]]; then
-            plan+=("Create the custom field \"$(jq -r .title <<< "$field")\", $(jq -r '.type + (if .values != [] then " of " + (.values | join(", ")) else "" end)' <<< "$field"), in the space")
+            plan+=("Create the custom field \"$(jq -r .title <<< "$field")\", $(jq -r '.type + (if .values != [] then " of " + (.values | join(", ")) else "" end)' <<< "$field"), in the space \"$space_title\"")
         elif [[ $(jq -r .type <<< "$have") != "$(jq -r .type <<< "$field")" ]]; then
             fail "The space has a field \"$(jq -r .title <<< "$field")\" of type $(jq -r .type <<< "$have"), and gnoto needs one of type $(jq -r .type <<< "$field"). Rename or remove it in Wrike."
         elif [[ $(jq -c '.values | sort' <<< "$have") != "$(jq -c '.values | sort' <<< "$field")" ]]; then
-            plan+=("Change the answers of the field \"$(jq -r .title <<< "$field")\" to $(jq -r '.values | join(", ")' <<< "$field")")
+            plan+=("Change the answers of the custom field \"$(jq -r .title <<< "$field")\", already in the space \"$space_title\", from $(jq -r 'if .values == [] then "none" else .values | join(", ") end' <<< "$have") to $(jq -r '.values | join(", ")' <<< "$field")")
         fi
     done < <(jq -c '.[]' <<< "$fields")
     if (( ${#plan[@]} > 0 )) && [[ $admin != true ]] && ! wrike_space_admin "$space" "$bot"; then
@@ -466,7 +466,7 @@ config_wrike_step() {
     # What gnoto read from the test request, on it and here
     if [[ -n $test_request ]]; then
         answers=$(wrike_task_answers "$test_request")
-        heard=$(jq -r 'to_entries[] | "  \(.key): \(.value)"' <<< "$answers")
+        heard=$(jq -r 'to_entries[] | "  \(.key): \(if .value == "" then "(blank, so its default)" else .value end)"' <<< "$answers")
         echo "From the test request \"$(jq -r .title <<< "$test_request")\", gnoto read:"
         printf '%s\n' "${heard:-  nothing}"
         wrike_comment "$(jq -r .id <<< "$test_request")" "gnoto config wrike read this test request, and moved it to Cancelled so it never runs. It read:

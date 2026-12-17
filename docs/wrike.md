@@ -98,8 +98,8 @@ A request's answers arrive in its task's description, each under its question's 
 - **A question without brackets is for the people asking.** gnoto leaves it alone, as it
   does the example's Settings, which shows the less common options only to those who
   want them.
-- **An option the form doesn't ask takes gnoto's default,** so a form can start with only
-  what matters to its users, and grow.
+- **An option the form doesn't ask, or a question left blank, takes gnoto's default,** so
+  a form can start with only what matters to its users, and grow.
 - **Follow-up questions,** under one of `[pipeline]`'s options, ask a pipeline's questions
   only when it's chosen. A question that several pipelines ask can be a follow-up under
   each.

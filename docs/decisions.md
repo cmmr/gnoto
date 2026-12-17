@@ -91,7 +91,7 @@ unless Daniel asks or testing proves one unworkable. If one changes, update this
 | Decision | Why | Set aside |
 | --- | --- | --- |
 | A job names a commit, and that commit pins everything else | One thing to record, one thing to fetch | A `.sif` or `.nix` file as a job's identity |
-| Site config says where a job runs and where results go, never what the results are. An unset value can skip side effects, but never results | This is the core reproducibility rule | Skipping result-making steps when a setting is unset |
+| Site config sets where a job runs and where results go, and nothing in it changes the results. An unset value can skip side effects, such as publishing, but not a step that makes results | This is the core reproducibility rule | Skipping result-making steps when a setting is unset |
 | One repo for all pipelines, with one version number | About 9,600 lines are shared by every pipeline, against about 12,300 specific to one (by `wc -l` on 2026-11-05), and separate repos would need a third for the shared code | Separate `gnoto-ampliseq` and `gnoto-taxprofiler` repos. Per-pipeline tags in this repo remain possible later |
 | Tool containers stay per-process, pinned by digest | nf-core pipelines expect them, and upstream tests those builds | One large image, or rebuilding every tool with Nix |
 | Images are pushed as OCI from CI, not as `.sif` files | Docker and Podman users can run them, and identity is the registry digest | `oras://` SIF, a `.sif` on the `rbiom` repo |

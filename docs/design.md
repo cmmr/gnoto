@@ -14,8 +14,8 @@ gnoto is one installable tool in which a job is a file, and every job runs from 
 read-only copy of the exact commit it names. Users install only Apptainer. Wrike,
 AWS, Globus and systemd are optional parts around that core.
 
-One rule decides most questions below: **site config says where a job runs and
-where its results go, never what the results are.**
+One rule decides most questions below: **a job's results depend only on the job and
+the commit it names.** Site config sets where the job runs and where its results go.
 
 - **Install:** download a release tarball and extract it. With Apptainer on `PATH`, gnoto
   runs as it is. Otherwise `gnoto init --apptainer=<path>` says where it is.
@@ -54,7 +54,7 @@ flowchart TD
     end
     compute --> record["record.yaml<br/>commit, input checksums, every parameter<br/>published with the results"]
     record -. "gnoto run record.yaml repeats the run exactly" .-> start
-    config["config.yaml<br/>where it runs and where results go,<br/>never what the results are"] -.-> publish
+    config["config.yaml<br/>where it runs and where results go"] -.-> publish
     style compute stroke-width:3px
 ```
 
@@ -601,7 +601,7 @@ that die at launch add their node too. Every `sbatch` gnoto makes, for a
 head job, followup or fetch, and the `clusterOptions` that `site.config` gives Nextflow's
 tasks, carry `--exclude` with the listed nodes that Slurm still has, since `sbatch`
 refuses a name it doesn't know. When the list holds every node in the partition, a check
-and a submission fail, saying so. Only where a job runs changes, never what it computes.
+and a submission fail, saying so. Excluding a node changes only where a job runs.
 The file is written under a lock, by any user of gnoto's group, like a run's state.
 
 The listener and timers
@@ -1374,20 +1374,22 @@ form. `config wrike` then needs only the folder.
   do what gnoto does there is caught now, not on a job.
 - **Answers in the description:** a request's answers arrive in its task's description,
   where Wrike puts every answer the form maps nowhere else, as the question's title in
-  bold, the answer on the lines below, and a blank line between, in the form's order,
-  leaving out the questions the form hid, as in
-  `<b>Settings</b><br />Default<br /><br /><b>Attach the sample sheet.</b><br />six_samples.tsv<br />`,
-  a real task's from `cmmr/nextflow`. A question gnoto reads names the `gnoto start` option
-  it answers in square brackets in its title, such as `[--hostremoval_reference]` or
-  `[--ampliseq.picrust]`, and `[pipeline]`, whose options start with a pipeline's name or
-  `repeat`, and `[--previous_run]` for a repeat. `wrike_task_answers` splits the description
-  on the bold titles, then strips tags and decodes entities, so an answer's own text can't
-  pose as a question, and reads several answers to one question whether Wrike puts them on
-  lines of their own or on one line, keyed by the brackets. A question without them is left
-  alone, so a form's wording is its owner's. `gnoto wrike` checks each answer against the
-  option's labels, so a description edited by hand can't ask for more than gnoto takes,
-  and an option the form doesn't ask takes its default. A request with no `[pipeline]` falls
-  back to the Pipeline field, and with neither, is turned down.
+  bold, each answer on a line of its own below, and a blank line between, in the form's
+  order. A question shown and left blank is its title alone, and one the form hid isn't
+  there, as in
+  `<b>Taxonomy reference [--ampliseq.dada_ref_taxonomy]</b><br /><br /><b>Taxa to exclude [--ampliseq.exclude_taxa]</b><br />mitochondria<br />chloroplast<br /><br />`,
+  from the first gnoto request on CMMR's Wrike (2026-11-17). A question gnoto reads names
+  the `gnoto start` option it answers in square brackets in its title, such as
+  `[--hostremoval_reference]` or `[--ampliseq.picrust]`, and `[pipeline]`, whose options
+  start with a pipeline's name or `repeat`, and `[--previous_run]` for a repeat.
+  `wrike_task_answers` splits the description on the bold titles, then strips tags and
+  decodes entities, so an answer's own text can't pose as a question, and keys each answer
+  by the brackets, joining several with commas. It reads answers on one line or in a list
+  too. A question without brackets is left alone, so a form's wording is its owner's.
+  `gnoto wrike` checks each answer against the option's labels, so a description edited by
+  hand can't ask for more than gnoto takes, and an option the form doesn't ask, or a
+  question left blank, takes its default. A request with no `[pipeline]` falls back to the
+  Pipeline field, and with neither, is turned down.
 - **Request form:** built however its owner likes, as the guide says, which gives an
   example: Pipeline first, a Settings question gating each pipeline's less common options
   behind Custom, the questions people must answer, such as host removal, then Title,
@@ -1396,8 +1398,10 @@ form. `config wrike` then needs only the folder.
   [read endpoints](https://developers.wrike.com/llms.txt), for a key `gnoto start` doesn't
   take, a question type that doesn't fit the option, or an answer gnoto doesn't know.
   Those endpoints don't say where a question's answer goes, or which option a follow-up
-  question belongs to, so neither is read. How they list follow-up questions is
-  unconfirmed until the real form is read.
+  question belongs to, so neither is read: `GET /request_forms/<id>` lists every question
+  on its page, follow-ups among them, flat, each with only its title, type, helper text,
+  whether it's required, and its options, and a follow-up asked under several options once
+  for each.
 - **Webhook:** it subscribes to `TaskCreated` for new requests, `TaskDeleted`, and
   `TaskCustomFieldChanged` for edits to the Expiration date. Webhooks can't be edited, so
   `config` compares the events and replaces the webhook if they differ, deleting the old one
@@ -1873,11 +1877,6 @@ which run from their Apptainer files by SHA-256, as the notes on `containers.con
   ([quotas](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cloudfront-limits.html)),
   so a bigger deliverables zip needs a download test, or a link straight to S3. Deferred
   by Daniel on 2026-11-05.
-- **Answers in a real task's description:** how Wrike writes a checkbox question with
-  several answers, and an optional question left blank. `wrike_task_answers` reads every
-  layout that seemed likely, and a blank or missing answer counts as unanswered, but the
-  only real description seen is one with two single answers. The first form request on
-  the cluster settles it.
 - **The bot's webhook:** whether a bot that's only the space's admin can create the
   webhook on gnoto's folder. It made the space's folder and fields on CMMR's account; the
   webhook waits on the SQS stack.

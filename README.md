@@ -58,9 +58,8 @@ compare:
 | Core tables, on the same hardware | That they're identical, byte for byte |
 | Core tables, on other hardware | How close they are, reporting the largest difference |
 
-One rule holds this together: **your site's settings say where a job runs and where its
-results go, never what the results are.** How many CPUs a task may use, which partition it
-runs on and where the results are delivered can all change without changing a single number.
+Your site's settings decide how many CPUs a task may use, which partition it runs on and
+where the results are delivered. None of them changes a number in the results.
 
 ### It checks itself against known answers
 

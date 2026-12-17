@@ -136,8 +136,13 @@ def attach(task, name, raw):
 def submit(body):
     """A form's task, as Wrike makes it: each answer where its question maps
     it, and the rest in the description, as the question's title in bold and
-    the answer below, in the form's order. A real task's description:
-    <b>Settings</b><br />Default<br /><br /><b>Attach the sample sheet.</b><br />six_samples.tsv<br />"""
+    each answer on a line below, in the form's order. A question shown and
+    left blank is its title alone, and one the form hid isn't there. A real
+    gnoto request's description, in part:
+    <b>Taxonomy reference [--ampliseq.dada_ref_taxonomy]</b><br /><br /><b>Taxa to exclude
+    [--ampliseq.exclude_taxa]</b><br />mitochondria<br />chloroplast<br /><br />
+    An answer given as "" is a question shown and left blank, and one not
+    given at all, a question the form hid."""
     form = STATE['forms'][body['form']]
     answers, upload = body.get('answers', {}), body.get('attachment')
     title, fields, blocks, seen = '', [], [], set()
@@ -150,17 +155,19 @@ def submit(body):
             if upload:
                 blocks.append(f"<b>{html.escape(question['title'])}</b><br />{html.escape(upload['name'])}<br />")
             continue
-        answer = answers.get(question['title'])
-        values = [str(v) for v in (answer if isinstance(answer, list) else [answer]) if v not in (None, '')]
-        if not values:
+        if question['title'] not in answers:
             continue
+        answer = answers[question['title']]
+        values = [str(v) for v in (answer if isinstance(answer, list) else [answer]) if v not in (None, '')]
         where = question.get('_map', 'description')
         if where == 'title':
-            title = values[0]
+            title = values[0] if values else ''
         elif isinstance(where, dict):
-            fields.append({'id': where['customField'], 'value': values[0] if len(values) == 1 else json.dumps(values)})
+            if values:
+                fields.append({'id': where['customField'], 'value': values[0] if len(values) == 1 else json.dumps(values)})
         else:
-            blocks.append(f"<b>{html.escape(question['title'])}</b><br />{html.escape(', '.join(values))}<br />")
+            blocks.append(f"<b>{html.escape(question['title'])}</b><br />"
+                          + ''.join(f"{html.escape(v)}<br />" for v in values))
     task = new_task(form['_folderId'], title, '<br />'.join(blocks), form.get('_status'), fields,
                     body.get('author'))
     if upload:

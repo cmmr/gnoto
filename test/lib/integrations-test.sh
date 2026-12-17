@@ -227,7 +227,8 @@ SUBMITTED=$(stub GET /_test/state | jq -r --arg wf "$WF" '.workflows[$wf].custom
 form=$(jq -cn --arg space "$SPACE" --arg folder "$FOLDER" --arg status "$SUBMITTED" -f "$CODE/test/wrike/form.jq")
 FORM=$(stub POST /_test/form -d "$form" | jq -r '.data[0].id')
 TEST=$(new_form_task "$(jq -cn --arg pipeline "$AMPLISEQ" '{"Title [--title]": "Test request", "Pipeline [pipeline]": $pipeline,
-    "Settings": "Custom", "Taxa to exclude [--ampliseq.exclude_taxa]": ["mitochondria", "chloroplast"],
+    "Settings": "Custom", "Taxonomy reference [--ampliseq.dada_ref_taxonomy]": "",
+    "Taxa to exclude [--ampliseq.exclude_taxa]": ["mitochondria", "chloroplast"],
     "Dashboard retention [--retention]": "3 Months"}')")
 out=$(config_wrike_step 2>&1)
 check "the workflow the test request is in, lacking a status, says which" "yes" \
@@ -244,6 +245,8 @@ out=$(config_wrike_step 2>&1)
 source "$CODE/lib/env.sh"
 WRIKE_FOLDER=$(jq -r '.data[0].permalink' <<< "$FOLDER_JSON")
 check "its plan names the bot account it acts as" "yes" "$(has "$out" "This changes in Wrike, as gnoto Bot:")"
+check "and the fields it creates, in the space" "yes" \
+    "$(has "$out" 'Create the custom field "Pipeline", DropDown of ampliseq, biobakery, taxprofiler, in the space "gnoto"')"
 check "it finds the folder, the space from it, and the workflow and form from the test request" "$SPACE $FOLDER $WF $FORM" \
     "${WRIKE_SPACE_ID:-} ${WRIKE_FOLDER_ID:-} ${WRIKE_WORKFLOW_ID:-} ${WRIKE_FORM_ID:-}"
 check "and says so" "yes" \
@@ -259,8 +262,8 @@ check "its write test: a task made with a status and fields, a comment and a fil
     "$(stub GET /_test/state | jq -e '[.tasks[] | select(.title | startswith("gnoto config wrike"))][0]
         | .scope == "RbTask" and (.customFields | length) == 3 and (.comments | length) == 1 and (.attachmentIds | length) == 1' > /dev/null &&
         echo yes)"
-check "it says what it read from the test request" "yes yes yes" \
-    "$(has "$out" 'From the test request "Test request", gnoto read:') $(has "$out" "  --ampliseq.exclude_taxa: mitochondria, chloroplast") $(has "$out" "  pipeline: $AMPLISEQ")"
+check "it says what it read from the test request" "yes yes yes yes" \
+    "$(has "$out" 'From the test request "Test request", gnoto read:') $(has "$out" "  --ampliseq.exclude_taxa: mitochondria, chloroplast") $(has "$out" "  pipeline: $AMPLISEQ") $(has "$out" "  --ampliseq.dada_ref_taxonomy: (blank, so its default)")"
 check "then moves it to Cancelled, saying so on it" "yes yes" \
     "$([[ $(wrike_call GET "tasks/$TEST" | jq -r '.data[0].customStatusId') == "$(wrike_status_id cancelled)" ]] && echo yes) $(stub GET /_test/state |
         jq -r --arg t "$TEST" '.tasks[$t].comments[-1].text' | grep -q 'read this test request' && echo yes)"
@@ -276,6 +279,12 @@ check "run again, it changes only its write test's task" "$((calls + 4))" "$(cha
 check "finding the workflow and form from the request, now Cancelled" "yes" \
     "$(has "$out" 'Its workflow is "gnoto", and its request form "gnoto Request".')"
 check "and leaving it be" "no" "$(has "$out" "From the test request")"
+wrike_call PUT "customfields/$(wrike_field_id pipeline)" --data-urlencode 'settings={"values": ["ampliseq"]}' > /dev/null
+out=$(config_wrike_step 2>&1)
+check "a field already in the space, with other answers, is named so in the plan" "yes" \
+    "$(has "$out" 'Change the answers of the custom field "Pipeline", already in the space "gnoto", from ampliseq to ampliseq, biobakery, taxprofiler')"
+check "and its answers set" "ampliseq,biobakery,taxprofiler" \
+    "$(stub GET /_test/state | jq -r --arg id "$(wrike_field_id pipeline)" '.fields[$id].settings.values | join(",")')"
 LINT_FAILS=0 LINT_WARNS=0
 out=$(lint_wrike)
 check "lint: gnoto can read the form" "yes" "$(has "$out" "OK    wrike: gnoto can read the request form")"
@@ -335,11 +344,12 @@ check "a pipeline by an answer's first word" "ampliseq repeat taxprofiler" \
 echo "a task's answers, as a job file"
 TASK=$(new_form_task "$(jq -cn --arg pipeline "$AMPLISEQ" '{"Title [--title]": "Form mock", "Pipeline [pipeline]": $pipeline,
     "Dashboard retention [--retention]": "6 Months", "PICRUSt2 functions [--ampliseq.picrust]": "Yes",
+    "Taxonomy reference [--ampliseq.dada_ref_taxonomy]": "",
     "Taxa to exclude [--ampliseq.exclude_taxa]": ["mitochondria", "chloroplast"],
     "Read pair joining [--ampliseq.mergepairs_strategy]": "concatenate"}')")
 JSON=$(wrike_call GET "tasks/$TASK")
-check "the form's task has its answers in its description, and no field set" "yes 0" \
-    "$(jq -r '.data[0].description' <<< "$JSON" | grep -qF '<b>Taxa to exclude [--ampliseq.exclude_taxa]</b><br />mitochondria, chloroplast<br />' &&
+check "the form's task has its answers in its description, as the real form's, and no field set" "yes 0" \
+    "$(jq -r '.data[0].description' <<< "$JSON" | grep -qF '<b>Taxonomy reference [--ampliseq.dada_ref_taxonomy]</b><br /><br /><b>Taxa to exclude [--ampliseq.exclude_taxa]</b><br />mitochondria<br />chloroplast<br /><br />' &&
         echo yes) $(jq '.data[0].customFields | length' <<< "$JSON")"
 mkdir -p "$WORK/job1"
 wrike_job_file "$TASK" "$JSON" "$WORK/job1" > "$WORK/job1/why" 2>&1
@@ -361,6 +371,8 @@ TASK2R=$(new_form_task "$(jq -cn --arg pipeline "$AMPLISEQ" '{"Title [--title]":
 mkdir -p "$WORK/job2r"
 wrike_job_file "$TASK2R" "$(wrike_call GET "tasks/$TASK2R")" "$WORK/job2r" > /dev/null 2>&1
 check "an option the form doesn't ask takes its default" "3 Months" "$(yq -r .retention "$WORK/job2r/job.yaml" 2> /dev/null)"
+check "and so does one left blank" "$(yq -r .ampliseq.dada_ref_taxonomy "$WORK/job2r/job.yaml" 2> /dev/null)" \
+    "$(yq -r .ampliseq.dada_ref_taxonomy "$WORK/job1/job.yaml")"
 TASK2D=$(stub POST "/api/v4/folders/$WRIKE_FOLDER_ID/tasks" -H 'Authorization: bearer stub-token' \
     --data-urlencode "title=Pipeline in its field" --data-urlencode "customStatus=$(wrike_status_id submitted)" \
     --data-urlencode "customFields=[$(jq -cn --arg id "$(wrike_field_id pipeline)" '{id: $id, value: "ampliseq"}')]" \
