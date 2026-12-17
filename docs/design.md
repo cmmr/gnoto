@@ -191,7 +191,8 @@ host binaries expect.
   `core.db_dir`, `globus.dir`, `apptainer.binds` and every FASTQ are bound at their
   host paths, and `lint` checks this. `globus.dir` is bound only with Globus on, and only
   on a machine that has it: Apptainer won't start with a missing path, so a path in
-  `apptainer.binds` has to be on every machine gnoto runs on.
+  `apptainer.binds` has to be on every machine gnoto runs on. `lint` names each one, and
+  its check of the compute nodes looks for them too.
 - **Code stays out of the image.** It's bound in from the version cache, so a
   script change needs no new image.
 - **Clean environment.** Jobs enter the image with `--cleanenv`, so host variables
@@ -577,8 +578,8 @@ can't, puts its own node on the list, by Slurm's name for it.
 
 **Nodes gnoto's jobs avoid.** `<data_dir>/excluded-nodes` lists the nodes that failed a
 check, one line each, with the date each was added and why. A node passes when it can see
-and write `core.data_dir`, see `core.db_dir`, and use `flock` in `core.data_dir`, any of
-which fails every job Slurm puts there, and when its `/tmp` has `slurm.min_tmp` free, 50 GB
+and write `core.data_dir`, see `core.db_dir` and every path in `apptainer.binds`, and use
+`flock` in `core.data_dir`, any of which fails every job Slurm puts there, and when its `/tmp` has `slurm.min_tmp` free, 50 GB
 by default, since other jobs can fill it and tools inside a task write there. Lustre, for
 one, needs its `flock` mount option. Three checks ask the nodes Slurm is starting jobs on,
 and leave out drained and down nodes, which would never run a check job:
@@ -1503,7 +1504,9 @@ are `gnoto-daily.timer`, `gnoto-wrike.timer` and `gnoto-listener.service`, from
 `service/systemd/`, and run the install directory's launcher, so they always reach the
 current version: `gnoto _daily`, `gnoto _poll`, the scan, and `gnoto _listen`. Each writes
 a heartbeat and a log in `<data_dir>/logs/`. `gnoto upgrade` restarts the listener, which
-runs for good, or says how. Without Slurm, the listener stops after starting a job, so the
+runs for good, or says how. Its settings, and the paths its container sees, are those it
+started with, so it also stops when `config.yaml` or `generated.yaml` changes, and systemd
+starts it again with the new ones, within about 30 seconds. Without Slurm, the listener stops after starting a job, so the
 launcher can start it, and systemd starts the listener again.
 
 Units and linger belong to one host, so `generated.yaml` records which one. `config

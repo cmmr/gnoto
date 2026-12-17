@@ -516,6 +516,18 @@ sinfo() {
         *%P*) echo 'p*' ;;
     esac
 }
+check "and for each path in apptainer.binds, without its destination" "test -e /a,test -e /b" \
+    "$(APPTAINER_BINDS="/a, /b:/c:ro" node_check_script | grep -o 'test -e [^ ]*' | paste -sd,)"
+check "or as a container sees it" "/a /c" "$(APPTAINER_BINDS="/a, /b:/c:ro" nodes_binds inside | paste -sd ' ')"
+OUT=$(APPTAINER_BINDS="$WORK" lint_directories)
+check "lint: names a path in apptainer.binds" "yes" "$(has "$OUT" "OK    $WORK: visible to containers")"
+OUT=$(APPTAINER_BINDS="$WORK/gone" lint_directories)
+check "and one you can't read" "yes" "$(has "$OUT" "FAIL  $WORK/gone: is in apptainer.binds, but you can't read it")"
+OUT=$(PATH=$WORK/bin:$PATH APPTAINER_BINDS="$WORK/gone" SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
+check "a node without a path in apptainer.binds" "yes" "$(has "$OUT" "WARN  compute node good1: can't see $WORK/gone. gnoto's jobs avoid it")"
+OUT=$(PATH=$WORK/bin:$PATH APPTAINER_BINDS="$WORK" SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
+check "and once it has it" "yes" "$(has "$OUT" "OK    compute node good1: works now, so gnoto's jobs use it again")"
+printf -- '-bad\n-far\n' | excluded_nodes_update
 printf '+same\tx\n+old\tgnoto lint found it can\x27t see /data/x\n+node09\tx\n' | excluded_nodes_update
 OUT=$(PATH=$WORK/bin:$PATH SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
 check "lint: nodes that can run gnoto's jobs, asked by host name, each counted once" "yes" \

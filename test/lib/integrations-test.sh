@@ -761,6 +761,26 @@ check "a deleted task's run is removed" "no" "$(exists "$RUNS/$UID10")"
 out=$(listen_event '{"eventType":"TaskTitleChanged","taskId":"MAXYZ"}' 2>&1)
 check "an event it doesn't act on is said so" "yes" "$(has "$out" "Ignored a TaskTitleChanged event")"
 
+echo "the listener, when the settings change"
+out=$(
+    INSTALL_DIR=$WORK/listen-install
+    mkdir -p "$INSTALL_DIR"
+    echo "core:" > "$INSTALL_DIR/config.yaml"
+    sqs_on() { return 0; }
+    listener_on() { return 0; }
+    service_start() { return 0; }
+    service_beat() { return 0; }
+    gnoto_aws() {
+        echo "$2" >> "$INSTALL_DIR/calls"
+        [[ $(wc -l < "$INSTALL_DIR/calls") -lt 2 ]] || echo "apptainer:" >> "$INSTALL_DIR/config.yaml"
+        [[ $(wc -l < "$INSTALL_DIR/calls") -lt 5 ]] || LISTEN_STOP=1
+        echo '{}'
+    }
+    AWS_SQS_QUEUE_URL=queue listen_main 2>&1
+)
+check "it stops, for systemd to start it again" "yes" "$(has "$out" "The settings changed, so this stops")"
+check "and not before they do" "2" "$(wc -l < "$WORK/listen-install/calls" | tr -d ' ')"
+
 echo "the health summary"
 mkdir -p "$WORK/data/logs"
 lint_config() {

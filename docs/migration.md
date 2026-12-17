@@ -1646,7 +1646,12 @@ The launcher hadn't bound `globus.dir`, as design.md said it did, so it went in
 `apptainer.binds` by hand. The launcher now binds it when Globus is on, where it exists,
 and not twice. Tried in the test bed: Apptainer won't start with a bound path that's
 missing, so before the old install's teardown, its database directory has to come out of
-the cluster's `apptainer.binds`. `launcher-test.sh` passes 74.
+the cluster's `apptainer.binds`. `launcher-test.sh` passes 74. `lint` then came to name
+each path in `apptainer.binds`, and every check of the compute nodes to look for them.
+
+The first real form request was turned down, its FASTQs unseen: their directory had just
+gone in `apptainer.binds`, and the listener's container had started before that. The
+listener now stops when the settings change, and systemd starts it again with the new ones.
 
 Not yet done on the cluster: a real form request, a download through Get the data, and the
 finish test.

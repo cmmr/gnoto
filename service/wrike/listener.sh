@@ -32,8 +32,17 @@
 # A request that repeats an earlier run runs at that run's version, which a
 # command reaches by handing over to it when it exits. This one never exits,
 # so it leaves such a request to the scan.
+#
+# Its settings, and the paths its container sees, are those it started with, so
+# it stops when config.yaml or generated.yaml changes, and systemd starts it
+# again with the new ones.
 
 LISTEN_STOP=""
+
+# A checksum of the settings files
+listen_settings() {
+    cat "$INSTALL_DIR/config.yaml" "$DATA_DIR/generated.yaml" 2> /dev/null | cksum || :
+}
 
 # Handles one event, as compact JSON
 listen_event() {
@@ -84,7 +93,8 @@ listen_event() {
 }
 
 listen_main() {
-    local response message handle body event errors=0 what=()
+    local response message handle body event settings errors=0 what=()
+    settings=$(listen_settings)
     sqs_on || fail "SQS isn't set up, so there's nothing to listen to. Run: $(gnoto_command config sqs)"
     listener_on || fail "Neither Wrike nor Globus is set up, so there's nothing to listen for. Run: $(gnoto_command config wrike), or $(gnoto_command config globus)"
     service_start listener || return 0
@@ -93,6 +103,10 @@ listen_main() {
     ! globus_ready || what+=("requests for Globus access")
     log "Listening to $AWS_SQS_QUEUE_URL for ${what[0]}${what[1]:+ and ${what[1]}}."
     while [[ -z $LISTEN_STOP ]]; do
+        if [[ $(listen_settings) != "$settings" ]]; then
+            log "The settings changed, so this stops, and systemd starts it again with the new ones."
+            break
+        fi
         service_beat listener
         if ! response=$(gnoto_aws sqs receive-message --queue-url "$AWS_SQS_QUEUE_URL" \
             --max-number-of-messages 10 --wait-time-seconds 20 --output json 2>&1); then

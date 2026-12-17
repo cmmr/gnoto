@@ -11,12 +11,12 @@
 #              from lib/utilities.sh; sinfo, sbatch, squeue, scancel and ssh
 #              through their stand-ins
 # Env:         DATA_DIR, DB_DIR, SLURM_PARTITION, SLURM_ACCOUNT and
-#              SLURM_MIN_TMP, from lib/env.sh
+#              SLURM_MIN_TMP, and APPTAINER_BINDS, from lib/env.sh
 #
 # A node fails the check when it can't see or write the data directory, see
-# the database directory or use flock in the data directory, any of which
-# fails every job Slurm puts there, or when its /tmp has less free than
-# slurm.min_tmp, since tools inside a task write there. Over ssh, a node fails
+# the database directory or a path in apptainer.binds, or use flock in the data
+# directory, any of which fails every job Slurm puts there, or when its /tmp
+# has less free than slurm.min_tmp, since tools inside a task write there. Over ssh, a node fails
 # too when ssh can't reach it but reaches others. A node that fails goes on
 # <data_dir>/excluded-nodes, which every job gnoto submits avoids, and one that
 # passes comes off it.
@@ -72,16 +72,32 @@ nodes_min_tmp_kb() {
     }'
 }
 
+# The paths in apptainer.binds, one per line, as the host has them, or with
+# "inside", as a container does: nodes_binds [inside]
+nodes_binds() {
+    local bind binds=() from to
+    IFS=, read -ra binds <<< "${APPTAINER_BINDS:-}"
+    for bind in ${binds[@]+"${binds[@]}"}; do
+        bind=${bind// /}
+        IFS=: read -r from to _ <<< "$bind"
+        [[ -z ${1:-} || -z $to ]] || from=$to
+        [[ -z $from ]] || printf '%s\n' "$from"
+    done
+}
+
 # What a node runs for the check: sh with no single quote, ! or line break, so
 # that over ssh it can go in single quotes to a csh login shell. Prints
 # gnoto-lint-ok, or what failed: missing, unwritable or noflock and the
 # directory, or lowtmp and the KB free in /tmp.
 node_check_script() {
-    local d=$DATA_DIR b=$DB_DIR min
+    local d=$DATA_DIR b=$DB_DIR bind min
     min=$(nodes_min_tmp_kb)
     printf 'test -d %s || { echo missing %s; exit 1; }; ' "$d" "$d"
     printf 'test -w %s || { echo unwritable %s; exit 1; }; ' "$d" "$d"
     printf 'test -d %s || { echo missing %s; exit 1; }; ' "$b" "$b"
+    while IFS= read -r bind; do
+        printf 'test -e %s || { echo missing %s; exit 1; }; ' "$bind" "$bind"
+    done < <(nodes_binds)
     printf 'flock -w 10 %s/.lint.lock true || { echo noflock %s; exit 1; }; ' "$d" "$d"
     [[ -z $min ]] ||
         printf 'set -- $(df -Pk /tmp 2> /dev/null | tail -n 1); test "${4:-0}" -ge %s || { echo lowtmp ${4:-0}; exit 1; }; ' "$min"
@@ -399,9 +415,9 @@ nodes_begin() {
         (( ${#NODES_SKIPPED[@]} > 1 )) || count="1 node"
         lint_ok "compute nodes: $count offline; $(lint_list "${NODES_SKIPPED[@]}")"
     fi
-    if [[ ! $DATA_DIR$DB_DIR =~ ^[A-Za-z0-9_./-]+$ ]]; then
+    if [[ ! $DATA_DIR$DB_DIR$(nodes_binds | tr -d '\n') =~ ^[A-Za-z0-9_./-]+$ ]]; then
         [[ -n ${NODES_BRIEF:-} ]] ||
-            lint_warn "compute nodes: not checked, as $DATA_DIR or $DB_DIR holds a character the check can't pass"
+            lint_warn "compute nodes: not checked, as core.data_dir, core.db_dir or apptainer.binds holds a character the check can't pass"
         return 1
     fi
     if (( ${#NODE_NAMES[@]} == 0 )); then

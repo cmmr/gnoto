@@ -179,6 +179,13 @@ lint_directories() {
             lint_fail "$dir: can't write in it"
         fi
     done
+    while IFS= read -r dir; do
+        if [[ -r $dir || -x $dir ]]; then
+            lint_ok "$dir: visible to containers"
+        else
+            lint_fail "$dir: is in apptainer.binds, but you can't read it"
+        fi
+    done < <(nodes_binds inside)
     if (exec 9>> "$DATA_DIR/.lint.lock" && flock -w 5 9) 2> /dev/null; then
         lint_ok "flock: works in $DATA_DIR here"
     else
