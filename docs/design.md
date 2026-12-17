@@ -586,7 +586,9 @@ and write `core.data_dir`, see `core.db_dir` and every path in `apptainer.binds`
 `core.input_roots`, and use
 `flock` in `core.data_dir`, any of which fails every job Slurm puts there, and when its `/tmp` has `slurm.min_tmp` free, 50 GB
 by default, since other jobs can fill it and tools inside a task write there. Lustre, for
-one, needs its `flock` mount option. Three checks ask the nodes Slurm is starting jobs on,
+one, needs its `flock` mount option. With Globus on, a node that can't write `globus.dir`
+passes, since only a run published to Globus needs it, but `lint` and the probe warn of it.
+Three checks ask the nodes Slurm is starting jobs on,
 and leave out drained and down nodes, which would never run a check job:
 
 - **Before each job,** `start` asks every node over `ssh`, 16 at a time, in batch mode with

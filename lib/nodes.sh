@@ -11,7 +11,7 @@
 #              from lib/utilities.sh; container_binds from lib/containers.sh; sinfo, sbatch, squeue, scancel and ssh
 #              through their stand-ins
 # Env:         DATA_DIR, DB_DIR, SLURM_PARTITION, SLURM_ACCOUNT and
-#              SLURM_MIN_TMP, from lib/env.sh
+#              SLURM_MIN_TMP, GLOBUS_ENABLED and GLOBUS_DIR, from lib/env.sh
 #
 # A node fails the check when it can't see or write the data directory, see
 # the database directory or a path in apptainer.binds or core.input_roots, or
@@ -20,6 +20,9 @@
 # too when ssh can't reach it but reaches others. A node that fails goes on
 # <data_dir>/excluded-nodes, which every job gnoto submits avoids, and one that
 # passes comes off it.
+#
+# With Globus on, a node that can't write globus.dir passes, since only a run
+# published to Globus needs it, but lint and the probe warn of it.
 #
 # The three checks, from quickest to fullest:
 #   before each job: over ssh, and nothing at all where ssh doesn't reach the
@@ -33,6 +36,7 @@
 
 NODES_BAD=()
 NODES_OK=()
+NODES_NO_GLOBUS=()
 NODES_LINT_WAIT=60
 NODES_PROBE_WAIT=3600
 
@@ -86,7 +90,8 @@ nodes_binds() {
 
 # What a node runs for the check: sh with no single quote, ! or line break, so
 # that over ssh it can go in single quotes to a csh login shell. Prints
-# gnoto-lint-ok, or what failed: missing, unwritable or noflock and the
+# gnoto-lint-ok, gnoto-lint-ok-noglobus for a node that passed but can't write
+# globus.dir, or what failed: missing, unwritable or noflock and the
 # directory, or lowtmp and the KB free in /tmp.
 node_check_script() {
     local d=$DATA_DIR b=$DB_DIR bind min
@@ -100,7 +105,21 @@ node_check_script() {
     printf 'flock -w 10 %s/.lint.lock true || { echo noflock %s; exit 1; }; ' "$d" "$d"
     [[ -z $min ]] ||
         printf 'set -- $(df -Pk /tmp 2> /dev/null | tail -n 1); test "${4:-0}" -ge %s || { echo lowtmp ${4:-0}; exit 1; }; ' "$min"
-    printf 'echo gnoto-lint-ok'
+    if [[ ${GLOBUS_ENABLED:-} == true && -n ${GLOBUS_DIR:-} ]]; then
+        printf 'test -w %s && echo gnoto-lint-ok || echo gnoto-lint-ok-noglobus' "$GLOBUS_DIR"
+    else
+        printf 'echo gnoto-lint-ok'
+    fi
+}
+
+# Whether a node's check passed, noting one that can't write globus.dir:
+# node_passed <node> <last line its check printed>
+node_passed() {
+    case $2 in
+        gnoto-lint-ok) ;;
+        gnoto-lint-ok-noglobus) NODES_NO_GLOBUS+=("$1") ;;
+        *) return 1 ;;
+    esac
 }
 
 # What a node can't do, from the last line its check printed, with any line
@@ -108,7 +127,7 @@ node_check_script() {
 # returns 1 for a line that isn't a check's result.
 node_finding() {
     case $1 in
-        gnoto-lint-ok) ;;
+        gnoto-lint-ok | gnoto-lint-ok-noglobus) ;;
         "missing /"*) printf "can't see %s" "${1#missing }" ;;
         "unwritable /"*) printf "can't write %s" "${1#unwritable }" ;;
         "noflock /"*)
@@ -208,7 +227,7 @@ nodes_ssh_report() {
     NODES_OK=()
     for node in "${NODE_NAMES[@]}"; do
         result=${NODE_RESULT[$node]:-}
-        if [[ $result == gnoto-lint-ok ]]; then
+        if node_passed "$node" "$result"; then
             NODES_OK+=("$node")
         elif finding=$(node_finding "$result"); then
             node_bad "$node" "$finding"
@@ -221,8 +240,13 @@ nodes_ssh_report() {
     nodes_report_ok
 }
 
-# Reports how many nodes passed, those in NODES_OK
+# Reports how many nodes passed, those in NODES_OK, and outside the check
+# before a job, those that can't write globus.dir
 nodes_report_ok() {
+    if [[ -z ${NODES_BRIEF:-} ]] && (( ${#NODES_NO_GLOBUS[@]} > 0 )); then
+        lint_warn "compute nodes: can't write globus.dir, $GLOBUS_DIR, so a run published to Globus fails there: $(lint_list "${NODES_NO_GLOBUS[@]}")"
+    fi
+    NODES_NO_GLOBUS=()
     case ${#NODES_OK[@]} in
         0) ;;
         1) lint_ok "compute nodes: 1 node passes all readiness checks" ;;
@@ -341,7 +365,7 @@ nodes_job_check() {
         [[ -n ${ended[$node]:-} ]] || continue
         state=${ended[$node]}
         last=$(grep -v '^[[:space:]]*$' "$dir/$node.out" 2> /dev/null | tail -1 || :)
-        if [[ $last == gnoto-lint-ok ]]; then
+        if node_passed "$node" "$last"; then
             NODES_OK+=("$node")
         elif [[ $state != FAILED && $state != COMPLETED && $state != GONE ]]; then
             unchecked+=("$node ($state)")
@@ -414,9 +438,9 @@ nodes_begin() {
         (( ${#NODES_SKIPPED[@]} > 1 )) || count="1 node"
         lint_ok "compute nodes: $count offline; $(lint_list "${NODES_SKIPPED[@]}")"
     fi
-    if [[ ! $DATA_DIR$DB_DIR$(nodes_binds | tr -d '\n') =~ ^[A-Za-z0-9_./-]+$ ]]; then
+    if [[ ! $DATA_DIR$DB_DIR$(nodes_binds | tr -d '\n')${GLOBUS_DIR:-} =~ ^[A-Za-z0-9_./-]+$ ]]; then
         [[ -n ${NODES_BRIEF:-} ]] ||
-            lint_warn "compute nodes: not checked, as core.data_dir, core.db_dir, core.input_roots or apptainer.binds holds a character the check can't pass"
+            lint_warn "compute nodes: not checked, as core.data_dir, core.db_dir, core.input_roots, apptainer.binds or globus.dir holds a character the check can't pass"
         return 1
     fi
     if (( ${#NODE_NAMES[@]} == 0 )); then

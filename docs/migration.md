@@ -1655,6 +1655,8 @@ listener now stops when the settings change, and systemd starts it again with th
 At Daniel's call, `core.input_roots` no longer has to be repeated in `apptainer.binds`:
 the launcher, gnoto's own steps and Nextflow's tasks all see both settings' paths. `launcher-test.sh` passes 78, `job-test.sh` 184 and
 `integrations-test.sh` 272.
+`lint` and the probe also warn of a compute node that can't write `globus.dir`, where a run
+published to Globus would fail, but leave gnoto's jobs going there.
 
 Not yet done on the cluster: a real form request, a download through Get the data, and the
 finish test.

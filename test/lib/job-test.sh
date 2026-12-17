@@ -535,6 +535,17 @@ check "the node check looks for them" "test -e $WORK/reads" \
     "$(APPTAINER_BINDS="" INPUT_ROOTS="$WORK/reads" node_check_script | grep -o 'test -e [^ ]*')"
 (cd "$WORK/site" && APPTAINER_BINDS="/a" INPUT_ROOTS="$WORK/reads" write_site_config)
 check "and Nextflow's tasks see them" "    runOptions = '-B $DB_DIR -B /a -B $WORK/reads'" "$(grep runOptions "$WORK/site/site.config")"
+mkdir -p "$WORK/globus"
+OUT=$(PATH=$WORK/bin:$PATH GLOBUS_ENABLED=true GLOBUS_DIR="$WORK/nosuch" SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
+check "nodes that can't write globus.dir pass, with a warning" "yes yes" \
+    "$(has "$OUT" "OK    compute nodes: 2 nodes pass all readiness checks") $(has "$OUT" "WARN  compute nodes: can't write globus.dir, $WORK/nosuch, so a run published to Globus fails there: good1, same")"
+check "and stay usable" "bad far" "$(excluded_nodes | cut -f1 | paste -sd ' ')"
+OUT=$(PATH=$WORK/bin:$PATH GLOBUS_ENABLED=true GLOBUS_DIR="$WORK/globus" SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
+check "with no warning where they can" "no" "$(has "$OUT" "globus.dir")"
+OUT=$(PATH=$WORK/bin:$PATH GLOBUS_ENABLED=false GLOBUS_DIR="$WORK/nosuch" SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
+check "or with Globus off" "no" "$(has "$OUT" "globus.dir")"
+OUT=$(PATH=$WORK/bin:$PATH GLOBUS_ENABLED=true GLOBUS_DIR="$WORK/nosuch" SLURM_ENABLED=true SLURM_PARTITION=p nodes_prescan)
+check "or before a job" "no" "$(has "$OUT" "globus.dir")"
 OUT=$(PATH=$WORK/bin:$PATH APPTAINER_BINDS="$WORK/gone" SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
 check "a node without a path in apptainer.binds" "yes" "$(has "$OUT" "WARN  compute node good1: can't see $WORK/gone. gnoto's jobs avoid it")"
 OUT=$(PATH=$WORK/bin:$PATH APPTAINER_BINDS="$WORK" SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
