@@ -30,11 +30,11 @@
 # gnoto exec --dev); when no current version has a copy yet, when they fetch it
 # first; and for gnoto upgrade then.
 #
-# Before the image can start, it needs eight settings, which it reads from
+# Before the image can start, it needs ten settings, which it reads from
 # config.yaml with its own awk: core.data_dir, core.db_dir, and apptainer's and
-# slurm's enabled and bin_dir, apptainer.binds and slurm.conf. Only lines
-# written as   key: "value",   key: true   or   key: false   under their section
-# count. config.yaml is optional: without it, or for a setting it leaves unset,
+# slurm's enabled and bin_dir, apptainer.binds, slurm.conf, and globus's enabled
+# and dir. Only lines written as   key: "value",   key: true   or   key: false
+# under their section count. config.yaml is optional: without it, or for a setting it leaves unset,
 # the data directory is <install>/data, and Apptainer and Slurm come from PATH.
 # Slurm's settings count only when slurm.enabled is true. gnoto config writes
 # config.yaml, in the image.
@@ -175,10 +175,12 @@ BINDS=
 SLURM_ENABLED=
 SLURM_BIN_DIR=
 SLURM_CONF_SETTING=
+GLOBUS_ENABLED=
+GLOBUS_DIR=
 if [ -e "$CONFIG" ]; then
     [ -r "$CONFIG" ] || die "can't read $CONFIG"
     for SETTING in core.data_dir core.db_dir apptainer.enabled apptainer.bin_dir apptainer.binds \
-        slurm.enabled slurm.bin_dir slurm.conf; do
+        slurm.enabled slurm.bin_dir slurm.conf globus.enabled globus.dir; do
         VALUE=$(bootstrap_setting "${SETTING%%.*}" "${SETTING#*.}") ||
             die "config.yaml: write $SETTING as   ${SETTING#*.}: \"value\"   under ${SETTING%%.*}:, with the value in double quotes, or true or false"
         case $SETTING in
@@ -190,6 +192,8 @@ if [ -e "$CONFIG" ]; then
             slurm.enabled) SLURM_ENABLED=$VALUE ;;
             slurm.bin_dir) SLURM_BIN_DIR=$VALUE ;;
             slurm.conf) SLURM_CONF_SETTING=$VALUE ;;
+            globus.enabled) GLOBUS_ENABLED=$VALUE ;;
+            globus.dir) GLOBUS_DIR=${VALUE%/} ;;
         esac
         BOOTSTRAP="$BOOTSTRAP$SETTING=$VALUE
 "
@@ -397,9 +401,16 @@ HELPER_PID=$!
 
 # Runs lib/main.sh in the image with the arguments given, and sets STATUS.
 # Every path is bound at its host path, so a path means the same inside and
-# out.
+# out. globus.dir is left out where it's missing, since Apptainer refuses to
+# start with a missing path, and when apptainer.binds has it already.
 run_image() {
     set -- "$SIF" /bin/bash "$CODE_DIR/lib/main.sh" "$@"
+    if [ "$GLOBUS_ENABLED" = true ] && [ -n "$GLOBUS_DIR" ] && [ -d "$GLOBUS_DIR" ]; then
+        case ",$BINDS," in
+            *",$GLOBUS_DIR,"* | *",$GLOBUS_DIR/,"*) ;;
+            *) set -- -B "$GLOBUS_DIR" "$@" ;;
+        esac
+    fi
     if [ -n "$BINDS" ]; then
         set -- -B "$BINDS" "$@"
     fi

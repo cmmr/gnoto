@@ -137,10 +137,10 @@ lint_config_file() {
 
     lint_config_keys "$config"
 
-    # The launcher reads eight settings with its own awk, before it can start
+    # The launcher reads ten settings with its own awk, before it can start
     # the image that holds yq. Both must read them the same way.
     for setting in core.data_dir core.db_dir apptainer.enabled apptainer.bin_dir apptainer.binds \
-        slurm.enabled slurm.bin_dir slurm.conf; do
+        slurm.enabled slurm.bin_dir slurm.conf globus.enabled globus.dir; do
         yq_value=$(SECTION=${setting%%.*} KEY=${setting#*.} \
             yq '.[strenv(SECTION)][strenv(KEY)] // "" | tostring' "$config" 2> /dev/null) || yq_value=""
         boot_value=$(sed -n "s/^${setting//./\\.}=//p" <<< "${GNOTO_BOOTSTRAP:-}")

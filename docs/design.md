@@ -189,7 +189,9 @@ host binaries expect.
 
 - **Same paths inside and outside.** The install directory, `core.data_dir`,
   `core.db_dir`, `globus.dir`, `apptainer.binds` and every FASTQ are bound at their
-  host paths, and `lint` checks this.
+  host paths, and `lint` checks this. `globus.dir` is bound only with Globus on, and only
+  on a machine that has it: Apptainer won't start with a missing path, so a path in
+  `apptainer.binds` has to be on every machine gnoto runs on.
 - **Code stays out of the image.** It's bound in from the version cache, so a
   script change needs no new image.
 - **Clean environment.** Jobs enter the image with `--cleanenv`, so host variables
@@ -206,7 +208,8 @@ host binaries expect.
   `sh` launcher has to read it before it can use `yq`.
 - **Bootstrap settings.** Before it can start the image, the launcher also needs
   `core.data_dir`, `core.db_dir`, `apptainer.enabled`, `apptainer.bin_dir`,
-  `apptainer.binds`, `slurm.enabled`, `slurm.bin_dir` and `slurm.conf`. It reads just those
+  `apptainer.binds`, `slurm.enabled`, `slurm.bin_dir`, `slurm.conf`, `globus.enabled` and
+  `globus.dir`. It reads just those
   with a small awk that accepts only `key: "value"`, `key: true` and `key: false` lines
   under their section, and `lint` checks with `yq` that both parsers agree. It puts the two
   bin directories first on the `PATH` the helper runs commands with, and sets `SLURM_CONF`,

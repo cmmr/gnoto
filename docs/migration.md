@@ -1637,9 +1637,19 @@ With that fix, on 2026-12-17, the cluster set up the real services:
   is shown as it's typed, and a secret's prompt says it's hidden and how much it read.
   `integrations-test.sh`, which hadn't run `config globus`, does now, and passes 270.
 
-The profile that deployed had `AdministratorAccess` only for the deploys. Not yet done: the
-systemd units, a real form request, and Globus, after which `config sqs --deploy` runs
-again to add Get the data, with deploy rights again.
+With that, on the same day, `config globus` shared a test folder on the real collection
+with its client, `config sqs --deploy` added Get the data, whose address answers a test
+request, and `config systemd` installed the units. `gnoto lint` passes every check, the
+webhook Active. The profile that deployed had `AdministratorAccess` only for the deploys.
+
+The launcher hadn't bound `globus.dir`, as design.md said it did, so it went in
+`apptainer.binds` by hand. The launcher now binds it when Globus is on, where it exists,
+and not twice. Tried in the test bed: Apptainer won't start with a bound path that's
+missing, so before the old install's teardown, its database directory has to come out of
+the cluster's `apptainer.binds`. `launcher-test.sh` passes 74.
+
+Not yet done on the cluster: a real form request, a download through Get the data, and the
+finish test.
 
 ### Phase 8: public release
 

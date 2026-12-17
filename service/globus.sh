@@ -84,7 +84,7 @@ config_globus_step() {
     plan+=("Check that gnoto's client can share a folder there: a test folder, with a permission for the client itself, made and deleted again")
     config_confirm "on Globus" "${plan[@]}" || exit 0
     mkdir -p "$dir" && chmod 2775 "$dir" && chmod o+rx "$dir" ||
-        fail "Can't create $dir. If globus.dir exists, add it to apptainer.binds, so gnoto can see it."
+        fail "Can't create $dir. Check that globus.dir is there on this machine, and that you can write in it."
 
     name=gnoto-check-$$
     check=$dir/$name
@@ -139,7 +139,7 @@ lint_globus() {
         fi
     fi
     if [[ ! -d $dir || ! -w $dir ]]; then
-        lint_fail "globus: can't write $dir. If globus.dir exists, add it to apptainer.binds, so gnoto can see it; $(gnoto_command config globus) creates the run folder"
+        lint_fail "globus: can't write $dir. $(gnoto_command config globus) creates it, if globus.dir is there on this machine"
     fi
     if [[ -z ${GLOBUS_CLI_CLIENT_ID:-} || -z ${GLOBUS_CLI_CLIENT_SECRET:-} ]]; then
         lint_fail "globus: cli_client_id and cli_client_secret aren't set, and a run on Globus needs them to be shared"

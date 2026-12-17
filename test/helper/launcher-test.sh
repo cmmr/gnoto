@@ -100,6 +100,17 @@ mkdir -p "$WORK/elsewhere/images"
 OUT=$(launch "$DIR")
 PRIVATE=$(sed -n 's/^env APPTAINERENV_GNOTO_HELPER_DIR=//p' <<< "$OUT")
 check "settings: binds" "$DIR $WORK/elsewhere $WORK/db dir $PRIVATE /a,/b" "$(binds <<< "$OUT")"
+mkdir -p "$WORK/shared"
+globus_case() {
+    local dir
+    dir=$(install_case "$1" "$(printf 'globus:\n  enabled: %s\n  dir: "%s"\napptainer:\n  binds: "%s"' "$2" "$3" "$4")")
+    launch "$dir" | binds | sed "s|^$dir $dir/data $dir/data/db [^ ]*||; s/^ //"
+}
+check "globus.dir is bound with Globus on" "$WORK/shared" "$(globus_case globus-on true "$WORK/shared/" "")"
+check "beside apptainer.binds" "/a,/b $WORK/shared" "$(globus_case globus-binds true "$WORK/shared" /a,/b)"
+check "once, when apptainer.binds has it already" "/a,$WORK/shared" "$(globus_case globus-twice true "$WORK/shared/" "/a,$WORK/shared")"
+check "not with Globus off" "" "$(globus_case globus-off false "$WORK/shared" "")"
+check "nor on a machine without it" "" "$(globus_case globus-missing true "$WORK/nosuch" "")"
 check "settings: data directory passed in" "env APPTAINERENV_GNOTO_DATA_DIR=$WORK/elsewhere" \
     "$(grep '^env APPTAINERENV_GNOTO_DATA_DIR=' <<< "$OUT")"
 check "settings: slurm.bin_dir first on the host PATH" "host PATH=/opt/slurm/bin:$WORK/stub/bin:/usr/bin:/bin" \
