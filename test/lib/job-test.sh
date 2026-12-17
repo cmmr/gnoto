@@ -518,8 +518,8 @@ sinfo() {
 }
 printf '+same\tx\n+old\tgnoto lint found it can\x27t see /data/x\n+node09\tx\n' | excluded_nodes_update
 OUT=$(PATH=$WORK/bin:$PATH SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
-check "lint: nodes that can run gnoto's jobs, asked by host name" "yes" \
-    "$(has "$OUT" "OK    compute nodes: good1, same can run gnoto's jobs: they see $WORK/data and $WORK/db, flock works there, and /tmp has 50.GB free")"
+check "lint: nodes that can run gnoto's jobs, asked by host name, each counted once" "yes" \
+    "$(has "$OUT" "OK    compute nodes: 2 nodes pass all readiness checks")"
 check "a node that can't, which gnoto's jobs then avoid" "yes" \
     "$(has "$OUT" "WARN  compute node bad: can't see /data/x. gnoto's jobs avoid it until a check finds it working")"
 check "a node they avoided that works now" "yes" \
@@ -531,8 +531,7 @@ check "and one Slurm no longer has" "yes" \
 check "a node ssh can't reach, when it reaches others, which gnoto's jobs then avoid" "yes" \
     "$(has "$OUT" "WARN  compute node far: couldn't be reached over ssh, which reaches the other nodes (ssh: connect to host far port 22: Connection refused). gnoto's jobs avoid it until a check finds it working")"
 check "without the carriage return ssh ends its message with" "0" "$(grep -c $'\r' <<< "$OUT")"
-check "a drained node isn't checked" "yes" "$(has "$OUT" "not checked, as Slurm isn't starting jobs there: old (drained)")"
-check "and each node once" "1" "$(grep -o good1 <<< "$OUT" | wc -l)"
+check "a drained node isn't checked" "yes" "$(has "$OUT" "OK    compute nodes: 1 node offline; old (drained)")"
 check "leaves them avoiding the right nodes" "old bad far" "$(excluded_nodes | cut -f1 | paste -sd ' ')"
 OUT=$(PATH=$WORK/bin:$PATH SLURM_MIN_TMP=999999.TB SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
 check "a node with less free in /tmp than slurm.min_tmp" "yes" \
@@ -540,12 +539,12 @@ check "a node with less free in /tmp than slurm.min_tmp" "yes" \
 OUT=$(PATH=$WORK/bin:$PATH SLURM_ENABLED=true SLURM_PARTITION=p nodes_prescan)
 check "the check before a job takes it off once /tmp has room" "yes" \
     "$(has "$OUT" "OK    compute node good1: works now, so gnoto's jobs use it again")"
-check "and counts the nodes that pass" "yes" "$(has "$OUT" "OK    compute nodes: the 2 that ssh reached can run gnoto's jobs")"
+check "and counts the nodes that pass" "yes" "$(has "$OUT" "OK    compute nodes: 2 nodes pass all readiness checks")"
 check "and still reports a node that fails" "yes" "$(has "$OUT" "WARN  compute node bad: can't see /data/x.")"
 check "and one ssh can't reach" "yes" "$(has "$OUT" "WARN  compute node far: couldn't be reached over ssh")"
 check "and the ones still avoided, on one line" "yes" \
     "$(has "$OUT" "OK    compute nodes: gnoto's jobs still avoid old, which weren't checked this time")"
-check "but not the drained ones" "no" "$(has "$OUT" "isn't starting jobs there")"
+check "but not the drained ones" "no" "$(has "$OUT" "offline")"
 check "and says nothing where ssh reaches no node" "" "$(SLURM_ENABLED=true SLURM_PARTITION=p nodes_prescan)"
 check "or without Slurm" "" "$(SLURM_ENABLED=false nodes_prescan)"
 
@@ -595,7 +594,7 @@ squeue() {
 scancel() { echo "$*" >> "$WORK/cancelled"; }
 OUT=$(PATH=$WORK/bin:$PATH SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
 check "where ssh reaches no node, lint's Slurm jobs check those with CPUs free" "yes yes" \
-    "$(has "$OUT" "OK    compute nodes: ssh doesn't reach them from here") $(has "$OUT" "OK    compute nodes: far can run gnoto's jobs: they see $WORK/data and $WORK/db, flock works there, and /tmp has 50.GB free, by a Slurm job on each")"
+    "$(has "$OUT" "OK    compute nodes: ssh doesn't reach them from here") $(has "$OUT" "OK    compute nodes: 1 node passes all readiness checks")"
 check "a node whose job left no log" "yes" \
     "$(has "$OUT" "WARN  compute node dead: couldn't write a job's log in $WORK/data. dead probably can't reach it. gnoto's jobs avoid it until a check finds it working")"
 check "a node whose job found too little free in /tmp" "yes" \
@@ -609,7 +608,7 @@ check "which leaves gnoto avoiding the nodes that failed" "dead small" "$(exclud
 rm -f "$WORK/submitted" "$WORK/stub-jobs"
 OUT=$(SLURM_ENABLED=true LINT_SLURM_OK=true LINT_PARTITION=p nodes_lint)
 check "and through the stand-in, where the host's ssh can't reach them either" "yes yes" \
-    "$(has "$OUT" "OK    compute nodes: ssh doesn't reach them from here") $(has "$OUT" "OK    compute nodes: far can run")"
+    "$(has "$OUT" "OK    compute nodes: ssh doesn't reach them from here") $(has "$OUT" "OK    compute nodes: 1 node passes all readiness checks")"
 rm -f "$WORK/submitted" "$WORK/stub-jobs"
 OUT=$(LINT_FAILS=0 LINT_WARNS=0 NODES_PROBE_WAIT=4 SLURM_ENABLED=true SLURM_PARTITION=p nodes_probe 2>&1)
 check "the probe sends a job to every node taking jobs, busy or not" "dead far full nope small tight" \
@@ -618,7 +617,7 @@ check "and says so" "yes" "$(has "$OUT" "Probing the 6 nodes taking jobs in part
 check "and cancels the jobs still waiting at its limit" "yes 2" \
     "$(has "$OUT" "WARN  compute nodes: not checked, as their check jobs hadn't run after 0 minutes, so they were cancelled: full, tight") $(wc -l < "$WORK/cancelled")"
 check "and reports the rest as lint does" "yes yes" \
-    "$(has "$OUT" "OK    compute nodes: far can run gnoto's jobs") $(has "$OUT" "WARN  compute node small: has 1.0 GB free in /tmp")"
+    "$(has "$OUT" "OK    compute nodes: 1 node passes all readiness checks") $(has "$OUT" "WARN  compute node small: has 1.0 GB free in /tmp")"
 check "and ends with a count" "1 failed, 3 warned." "$(tail -1 <<< "$OUT")"
 check "and refuses without Slurm" "yes" \
     "$(has "$(SLURM_ENABLED=false nodes_probe 2>&1)" "Slurm is off in gnoto, so there are no nodes to probe. To turn it on: $WORK/install/gnoto config slurm --on")"

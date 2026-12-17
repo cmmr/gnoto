@@ -187,8 +187,7 @@ node_bad() {
 # Reports an ssh scan, puts each node that failed on the list, and leaves the
 # nodes that passed in NODES_OK. ssh reached at least one node, so one it
 # couldn't reach fails too: a node the others' ssh doesn't reach is broken in
-# some way. With NODES_BRIEF set, it counts the nodes that passed rather than
-# naming them.
+# some way.
 nodes_ssh_report() {
     local node result finding why
     NODES_OK=()
@@ -204,22 +203,16 @@ nodes_ssh_report() {
             node_bad "$node" "couldn't be reached over ssh, which reaches the other nodes (${why:-no answer})"
         fi
     done
-    if (( ${#NODES_OK[@]} == 0 )); then
-        :
-    elif [[ -n ${NODES_BRIEF:-} ]]; then
-        if (( ${#NODES_OK[@]} == 1 )); then
-            lint_ok "compute nodes: the one that ssh reached can run gnoto's jobs"
-        else
-            lint_ok "compute nodes: the ${#NODES_OK[@]} that ssh reached can run gnoto's jobs"
-        fi
-    else
-        lint_ok "compute nodes: $(lint_list "${NODES_OK[@]}") can run gnoto's jobs: they see $DATA_DIR and $DB_DIR, flock works there$(nodes_tmp_clause)"
-    fi
+    nodes_report_ok
 }
 
-# ", and /tmp has <slurm.min_tmp> free", when that's checked
-nodes_tmp_clause() {
-    [[ -z $(nodes_min_tmp_kb) ]] || printf ', and /tmp has %s free' "$SLURM_MIN_TMP"
+# Reports how many nodes passed, those in NODES_OK
+nodes_report_ok() {
+    case ${#NODES_OK[@]} in
+        0) ;;
+        1) lint_ok "compute nodes: 1 node passes all readiness checks" ;;
+        *) lint_ok "compute nodes: ${#NODES_OK[@]} nodes pass all readiness checks" ;;
+    esac
 }
 
 # The partition's nodes with a CPU and 200 MB free now, by sinfo's counts, one
@@ -348,8 +341,7 @@ nodes_job_check() {
     trap - INT TERM
     rm -rf "$dir"
 
-    (( ${#NODES_OK[@]} == 0 )) ||
-        lint_ok "compute nodes: $(lint_list "${NODES_OK[@]}") can run gnoto's jobs: they see $DATA_DIR and $DB_DIR, flock works there$(nodes_tmp_clause), by a Slurm job on each"
+    nodes_report_ok
     (( ${#unchecked[@]} == 0 )) ||
         lint_warn "compute nodes: not checked, as their check jobs ended without running: $(lint_list "${unchecked[@]}")"
     (( ${#late[@]} == 0 )) ||
@@ -399,10 +391,13 @@ nodes_done() {
 # Loads the partition's nodes and the check's script, and reports the nodes
 # that won't be checked. Returns 1 when none will be.
 nodes_begin() {
+    local count
     NODES_OK=()
     nodes_load "$NODES_PARTITION"
     if [[ -z ${NODES_BRIEF:-} ]] && (( ${#NODES_SKIPPED[@]} > 0 )); then
-        lint_ok "compute nodes: not checked, as Slurm isn't starting jobs there: $(lint_list "${NODES_SKIPPED[@]}")"
+        count="${#NODES_SKIPPED[@]} nodes"
+        (( ${#NODES_SKIPPED[@]} > 1 )) || count="1 node"
+        lint_ok "compute nodes: $count offline; $(lint_list "${NODES_SKIPPED[@]}")"
     fi
     if [[ ! $DATA_DIR$DB_DIR =~ ^[A-Za-z0-9_./-]+$ ]]; then
         [[ -n ${NODES_BRIEF:-} ]] ||
