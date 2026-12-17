@@ -15,7 +15,8 @@
 #            testbed.sh install [dir]   commit this working tree, clone it to
 #                                 /opt/gnoto, or dir, and make it current there
 #            testbed.sh services [up|down]   start or remove the integrations'
-#                                 stand-ins: a Wrike stub, s3mock and ElasticMQ
+#                                 stand-ins: a Wrike stub, s3mock and ElasticMQ,
+#                                 with the test users' AWS CLI pointed at them
 #            testbed.sh down      remove the container, keeping its data volume
 #            testbed.sh purge     remove the container and its volumes
 # Requires:  docker, git and bash. Works from Git Bash on Windows.
@@ -226,7 +227,9 @@ install() {
 
 # The stand-ins for the integrations, on a network the test bed joins:
 # wrike-stub, test/wrike/stub.py, for Wrike's API; s3mock, for S3, which serves
-# its buckets to anyone at http://s3mock:9090/<bucket>/; and elasticmq, for SQS
+# its buckets to anyone at http://s3mock:9090/<bucket>/; and elasticmq, for SQS.
+# It points the AWS CLI of alice and bob at them, with STS at the Wrike stub:
+# without that, the tests' calls go to AWS itself.
 services() {
     case ${1:-up} in
         up)
@@ -249,6 +252,28 @@ services() {
                 docker run -d --name gnoto-elasticmq --network "$SERVICES_NET" --network-alias elasticmq \
                     "$QUEUE_IMAGE" > /dev/null
             fi
+            docker exec -i "$TESTBED" bash -c '
+                set -e
+                cat > /tmp/aws-config
+                for user in alice bob; do
+                    install -d -m 700 -o $user -g $user /home/$user/.aws
+                    install -m 600 -o $user -g $user /tmp/aws-config /home/$user/.aws/config
+                done
+                rm /tmp/aws-config' << 'EOF'
+[default]
+region = us-east-1
+services = testbed
+s3 =
+    addressing_style = path
+
+[services testbed]
+s3 =
+    endpoint_url = http://s3mock:9090
+sqs =
+    endpoint_url = http://elasticmq:9324
+sts =
+    endpoint_url = http://wrike-stub:8080/sts
+EOF
             echo "Wrike at http://wrike-stub:8080/api/v4 (token stub-token), S3 at http://s3mock:9090, SQS at http://elasticmq:9324"
             ;;
         down)
@@ -262,7 +287,7 @@ services() {
 
 down() {
     services down
-    docker rm -f "$TESTBED" > /dev/null 2>    docker rm -f "$TESTBED" > /dev/null 2>&1 || :1 || :
+    docker rm -f "$TESTBED" > /dev/null 2>&1 || :
 }
 
 purge() {
@@ -274,7 +299,7 @@ purge() {
 case ${1:-} in
     up | image | repo | commit | install | services | down | purge) "$@" ;;
     *)
-        sed -n '5,20p' "$0" >&2
+        sed -n '5,21p' "$0" >&2
         exit 1
         ;;
 esac
