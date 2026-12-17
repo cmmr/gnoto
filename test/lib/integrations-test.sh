@@ -780,7 +780,8 @@ echo "gnoto config s3 and sqs, with the deploy account faked"
 # A stand-in aws for the deploy account's calls, which records them, and hands
 # every other call, gnoto's own, to the real one. What the account has is in
 # files in $FAKE_AWS: profiles, buckets (mine), taken, policies, certificates
-# and stack-bucket, the bucket the S3 stack made.
+# and stack-bucket, the bucket the S3 stack made. With acm-denied there, the
+# account may not list certificates.
 REAL_AWS=$(command -v aws)
 FAKE_AWS=$WORK/fake
 export REAL_AWS FAKE_AWS S3
@@ -836,7 +837,10 @@ case "$*" in
         echo '{"HostedZones":[{"Id":"/hostedzone/Z0123456789","Name":"example.org.","Config":{"PrivateZone":false}},
             {"Id":"/hostedzone/ZPRIVATE","Name":"internal.","Config":{"PrivateZone":true}}]}'
         ;;
-    *"acm list-certificates"*) cat "$F/certificates" 2> /dev/null || echo '{"CertificateSummaryList":[]}' ;;
+    *"acm list-certificates"*)
+        [[ ! -e $F/acm-denied ]] || { printf '\nAn error occurred (AccessDeniedException) when calling the ListCertificates operation: not authorized\n' >&2; exit 254; }
+        cat "$F/certificates" 2> /dev/null || echo '{"CertificateSummaryList":[]}'
+        ;;
     *"iam list-access-keys"*) [[ -e $F/key ]] && echo '{"AccessKeyMetadata":[{"AccessKeyId":"AKIAFAKE"}]}' || echo '{"AccessKeyMetadata":[]}' ;;
     *"iam create-access-key"*) touch "$F/key"; echo '{"AccessKey":{"AccessKeyId":"AKIAFAKE","SecretAccessKey":"fake-secret"}}' ;;
     *) exec "$REAL_AWS" "$@" ;;
@@ -857,7 +861,8 @@ fresh_install() {
 }
 # answering <name> <answer>... -- <config arguments>: gnoto config in that
 # install, at a terminal, as script gives it, with the stand-in on PATH and its
-# own home, the test user's AWS config kept for gnoto's own calls
+# own home, the test user's AWS config kept for gnoto's own calls. It and
+# deploying, below, stop at a failed command, as lib/main.sh does.
 AWS_CONFIG=${AWS_CONFIG_FILE:-$HOME/.aws/config}
 answering() {
     local name=$1 answers=()
@@ -866,7 +871,7 @@ answering() {
     shift
     printf '%s\n' "${answers[@]}" | HOME=$WORK/$name/home AWS_CONFIG_FILE=$AWS_CONFIG \
         PATH=$WORK/fakebin:$PATH GNOTO_INSTALL_DIR=$WORK/$name/install GNOTO_LAUNCHER=gnoto CODE=$CODE \
-        script -qec "bash -c 'source \"\$CODE/lib/env.sh\" && source \"\$CODE/lib/args.sh\" && source \"\$CODE/lib/config.sh\" && config_main $*'" /dev/null
+        script -qec "bash -euo pipefail -c 'source \"\$CODE/lib/env.sh\" && source \"\$CODE/lib/args.sh\" && source \"\$CODE/lib/config.sh\" && config_main $*'" /dev/null
 }
 setting() {
     yq -r "$2 // \"\"" "$WORK/$1/install/config.yaml"
@@ -914,6 +919,13 @@ check "which the deploy does, in us-east-1, and gives the S3 stack" "yes yes" \
 check "an existing bucket goes in as one, with its region" "yes yes" \
     "$(grep -qx BucketExists=true "$FAKE_AWS/gnoto-s3.args" && echo yes) $(grep -qx BucketRegion=eu-west-1 "$FAKE_AWS/gnoto-s3.args" && echo yes)"
 
+fresh_install ic
+touch "$FAKE_AWS/acm-denied"
+out=$(answering ic 2 "" 1 "" 2 "" -- s3 2>&1)
+check "a profile that can't list certificates stops there, saying why, with nothing written" "yes yes no" \
+    "$(has "$out" "arn:aws:iam::123456789012:user/admin can't list the certificates in ACM") $(has "$out" "An error occurred (AccessDeniedException)") $(yq -e .aws "$WORK/ic/install/config.yaml" > /dev/null 2>&1 && echo yes || echo no)"
+rm "$FAKE_AWS/acm-denied"
+
 fresh_install ib
 : > "$FAKE_AWS/profiles"
 : > "$FAKE_AWS/calls"
@@ -943,7 +955,7 @@ deploying() {
     local name=$1
     shift
     HOME=$WORK/$name/home AWS_CONFIG_FILE=$AWS_CONFIG PATH=$WORK/fakebin:$PATH \
-        GNOTO_INSTALL_DIR=$WORK/$name/install GNOTO_LAUNCHER=gnoto bash -c 'source "$1/lib/env.sh" &&
+        GNOTO_INSTALL_DIR=$WORK/$name/install GNOTO_LAUNCHER=gnoto bash -euo pipefail -c 'source "$1/lib/env.sh" &&
         source "$1/lib/args.sh" && source "$1/lib/config.sh" && config_main "${@:2}"' _ "$CODE" "$@" < /dev/null 2>&1
 }
 printf '%s\n' default admin > "$FAKE_AWS/profiles"
@@ -993,7 +1005,7 @@ check "config sqs lists the profile, region and Get the data, and what it deploy
     "$(has "$out" "gnoto config sqs is about to write these settings to") $(has "$out" "  Get the data     off, without Globus's app and S3") $(has "$out" "  - Create the stack gnoto-sqs, in eu-west-2")"
 check "and answered no, leaves sqs out" "no" "$(yq -e .aws.sqs "$WORK/ia/install/config.yaml" > /dev/null 2>&1 && echo yes || echo no)"
 
-out=$( (PATH=$WORK/fakebin:$PATH; CONFIG_YES=1; config_sqs_deploy) 2>&1)
+out=$( (set -eo pipefail; PATH=$WORK/fakebin:$PATH; CONFIG_YES=1; config_sqs_deploy) 2>&1)
 check "the SQS stack, with the webhook's secret" "yes" "$(grep -qx 'WebhookSecret=itest-secret' "$FAKE_AWS/gnoto-sqs.args" && echo yes)"
 check "and Get the data's app, bucket, origin and return page" "yes yes yes yes yes" \
     "$(for line in GlobusClientId=11111111-1111-1111-1111-111111111111 ResultsBucket=gnoto-results "RunPrefix=$PREFIX" \
@@ -1004,7 +1016,7 @@ check "and both Lambdas' code, without comments or placeholders" "2 yes no no" \
 check "its plan names Get the data" "yes" "$(has "$out" "Get the data's Lambda and its HTTP API")"
 check "the queue, webhook and access addresses in generated.yaml" "https://abc.execute-api.us-east-1.amazonaws.com/wrike https://def.execute-api.us-east-1.amazonaws.com/access" \
     "$(yq -r '.aws.sqs.webhook_url + " " + .aws.sqs.access_url' "$WORK/data/generated.yaml")"
-out=$( (PATH=$WORK/fakebin:$PATH; CONFIG_YES=1 GLOBUS_APP_CLIENT_ID=""; config_sqs_deploy) 2>&1)
+out=$( (set -eo pipefail; PATH=$WORK/fakebin:$PATH; CONFIG_YES=1 GLOBUS_APP_CLIENT_ID=""; config_sqs_deploy) 2>&1)
 check "without the app, Get the data's parameters are empty, which leaves it out" "yes yes" \
     "$(grep -qx 'GlobusClientId=' "$FAKE_AWS/gnoto-sqs.args" && echo yes) $(grep -qx 'ResultsBucket=' "$FAKE_AWS/gnoto-sqs.args" && echo yes)"
 check "the run prefix's address, with access.html at its root" "$S3/$PREFIX/access.html" "$(s3_access_url)"

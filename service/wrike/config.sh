@@ -138,9 +138,9 @@ wrike_me() {
 # article, or nothing: wrike_user_type <user> <admin true|false>
 wrike_user_type() {
     local type title=""
-    type=$(wrike_call GET "users/$1" 2> /dev/null | jq -r '.data[0].userTypeId // empty')
+    type=$(wrike_call GET "users/$1" 2> /dev/null | jq -r '.data[0].userTypeId // empty') || type=""
     [[ -z $type ]] ||
-        title=$(wrike_call GET "user_types" 2> /dev/null | jq -r --arg id "$type" 'first(.data[]? | select(.id == $id) | .title) // empty')
+        title=$(wrike_call GET "user_types" 2> /dev/null | jq -r --arg id "$type" 'first(.data[]? | select(.id == $id) | .title) // empty') || title=""
     [[ -n $title || $2 != true ]] || title="account admin"
     [[ -z $title ]] || printf '%s %s' "$([[ $title == [AEIOUaeiou]* ]] && echo an || echo a)" "$title"
 }

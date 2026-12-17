@@ -240,7 +240,7 @@ config_aws_ask() {
         AWS_DEPLOY_PROFILE=${profiles[CHOICE - 1]}
     fi
     region=$AWS_REGION
-    [[ -n $region || -n ${DEPLOY_KEY_ID:-} ]] || region=$(aws configure get region --profile "$AWS_DEPLOY_PROFILE" 2> /dev/null)
+    [[ -n $region || -n ${DEPLOY_KEY_ID:-} ]] || region=$(aws configure get region --profile "$AWS_DEPLOY_PROFILE" 2> /dev/null) || region=""
     deploy_identity
     echo "Signed in as $DEPLOY_ARN." >&2
     while :; do
@@ -294,10 +294,10 @@ bucket_state() {
     fi
 }
 
-# The bucket the S3 stack made, or nothing
+# The bucket the S3 stack made, or nothing, as before the stack is there
 s3_stack_bucket() {
     admin_aws cloudformation describe-stack-resource --stack-name "$STACK_S3" --logical-resource-id Bucket \
-        --query StackResourceDetail.PhysicalResourceId --output text 2> /dev/null
+        --query StackResourceDetail.PhysicalResourceId --output text 2> /dev/null || :
 }
 
 # Why an existing bucket can't take gnoto's results, or nothing: one with a
@@ -348,13 +348,15 @@ s3_ask_bucket() {
 }
 
 # The certificates issued in ACM in us-east-1 that cover a name, as
-# "<arn>\t<domain>" lines
+# "<arn>\t<domain>" lines, or nothing. Fails when the profile can't list them,
+# since it then couldn't make one either.
 s3_certificates() {
-    local name=$1
-    ADMIN_REGION=us-east-1 admin_aws acm list-certificates --certificate-statuses ISSUED --output json 2> /dev/null |
-        jq -r --arg name "$name" --arg wild "*.${name#*.}" '.CertificateSummaryList[]?
-            | select(([.DomainName] + (.SubjectAlternativeNameSummaries // [])) | any(. == $name or . == $wild))
-            | "\(.CertificateArn)\t\(.DomainName)"'
+    local name=$1 json
+    json=$(ADMIN_REGION=us-east-1 admin_aws acm list-certificates --certificate-statuses ISSUED --output json 2>&1) ||
+        fail "$DEPLOY_ARN can't list the certificates in ACM, which serving the dashboards at $name needs: $(tr -s '\n' ' ' <<< "$json" | head -c 400). Nothing was written or deployed. Run $(gnoto_command config s3) again with an AWS CLI profile that can create gnoto's stacks, such as an administrator's."
+    jq -r --arg name "$name" --arg wild "*.${name#*.}" '.CertificateSummaryList[]?
+        | select(([.DomainName] + (.SubjectAlternativeNameSummaries // [])) | any(. == $name or . == $wild))
+        | "\(.CertificateArn)\t\(.DomainName)"' <<< "$json"
 }
 
 # Asks where the dashboards are served, and sets DOMAIN, ZONE and CERTIFICATE:
@@ -392,7 +394,7 @@ s3_ask_address() {
         [[ $ANSWER =~ ^[a-z0-9.-]+\.[a-z]+$ ]] || fail "$ANSWER isn't a domain name."
     fi
     DOMAIN=$ANSWER
-    lines=$(s3_certificates "$DOMAIN")
+    lines=$(s3_certificates "$DOMAIN") || exit 1
     mapfile -t certificates < <(grep . <<< "$lines")
     if (( ${#certificates[@]} == 0 )); then
         [[ -n $ZONE ]] ||

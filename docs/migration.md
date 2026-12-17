@@ -1606,6 +1606,20 @@ of the last two notes.
   site builds with `mkdocs build --strict` in `python:3.15-slim`, was looked at in the
   desktop app's browser, and is published.
 
+Then (2026-12-17) the first real `gnoto config s3`, on the cluster, stopped after the
+domain question with no message. `lib/main.sh` runs under `set -euo pipefail`, and two
+assignments took a failed AWS call, its error hidden, as the end of the command:
+
+- **Listing ACM's certificates,** which the profile used wasn't allowed. `s3_certificates`
+  now fails with AWS's reason, and says a profile that can create gnoto's stacks is needed.
+- **Finding the S3 stack's own bucket,** which fails until the stack is there, so no first
+  deploy could have got past it, `--deploy`'s included. `s3_stack_bucket` now prints
+  nothing then. A profile with no region, and a Wrike user whose type can't be read, had
+  the same fault.
+- **Tests.** `integrations-test.sh` ran these commands without `set -e`, which hid it. It
+  now runs them as `lib/main.sh` does, which failed 29 checks before the fix, and passes
+  259, with one for a profile that can't list certificates.
+
 ### Phase 8: public release
 
 - Rewrite the docs for gnoto, cleaning them as they move. The old `docs/wrike/*` and
