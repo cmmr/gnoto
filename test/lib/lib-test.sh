@@ -250,6 +250,32 @@ check "config s3 --deploy: takes no settings" "--deploy deploys with what config
 OUT=$(config_args "$DIR" s3 --deploy)
 check "config s3 --deploy: needs what --on left to fill in" "aws.region isn't set. $DIR/gnoto config s3 asks for it." "$OUT"
 
+# --add: a list keeps what it holds
+DIR=$(install config-add-list 'core:
+  data_dir: "'"$WORK"'/add-data"
+  input_roots: "/a, /b/"    # Reads')
+OUT=$(config_args "$DIR" core --add --input_roots=/b,/c,/a/d)
+check "config --add: what's new goes on the end, once" '  input_roots: "/a,/b/,/c,/a/d" # Reads' \
+    "$(grep input_roots "$DIR/config.yaml" | sed 's/  *#/ #/')"
+check "and says what the list is now" "core.input_roots is now /a,/b/,/c,/a/d." "$(grep 'is now' <<< "$OUT")"
+config_args "$DIR" apptainer --add --binds=/x > /dev/null
+config_args "$DIR" apptainer --binds=/y,/z --add > /dev/null
+check "config --add: to a section that wasn't there, and again" "/x,/y,/z" "$(yq .apptainer.binds "$DIR/config.yaml")"
+config_args "$DIR" apptainer --binds=/w > /dev/null
+check "and without --add, a list is replaced" "/w" "$(yq .apptainer.binds "$DIR/config.yaml")"
+config_args "$DIR" globus --off --add --pipelines=ampliseq > /dev/null
+check "config --add: to a default" "taxprofiler,biobakery,ampliseq false" \
+    "$(yq '.globus.pipelines + " " + (.globus.enabled | tostring)' "$DIR/config.yaml")"
+cp "$DIR/config.yaml" "$DIR/before"
+check "config --add: a setting that isn't a list is refused" \
+    "--add is for settings that are lists, and apptainer.bin_dir isn't one. In apptainer, it takes --binds." \
+    "$(config_args "$DIR" apptainer --add --bin_dir=/usr/bin)"
+check "and a path that isn't one" "--binds: Give absolute paths, separated by commas." "$(config_args "$DIR" apptainer --add --binds=x)"
+check "and nothing to add" "--binds: with --add, give what to add." "$(config_args "$DIR" apptainer --add --binds=)"
+check "and no setting" "--add needs a setting to add to, as in $DIR/gnoto config core --add --input_roots=/path" \
+    "$(config_args "$DIR" core --add)"
+check "which all leave config.yaml as it was" "" "$(diff "$DIR/before" "$DIR/config.yaml")"
+
 # How a message names a command: as the launcher says, or by the install's
 # launcher's path without it
 DIR=$(install hints 'core:
@@ -298,12 +324,12 @@ for case in "slurm --max_cpu=4|--max_cpu: slurm has no setting max_cpu. Its sett
     "slurm --enabled=true|--enabled: turn slurm on or off with --on or --off." \
     "slurm --on --off|Give --on or --off, not both." \
     "core --on|core is always on. Run $DIR/gnoto config core to change its settings." \
-    "slurm --account|--account needs a value, as --account=<value>. Usage: gnoto config [<section> [--on|--off] [--<key>=<value> ...] [--dry-run] [--yes]], gnoto config s3|sqs [--deploy] [--dry-run] [--yes], gnoto config systemd [--move], or gnoto config slurm --probe" \
+    "slurm --account|--account needs a value, as --account=<value>. Usage: gnoto config [<section> [--on|--off] [--add] [--<key>=<value> ...] [--dry-run] [--yes]], gnoto config s3|sqs [--deploy] [--dry-run] [--yes], gnoto config systemd [--move], or gnoto config slurm --probe" \
     "slurm|$DIR/gnoto config slurm asks questions, so run it from a terminal, or give --on, --off or its settings as --<key>=<value>." \
     "core --probe|--probe is for $DIR/gnoto config slurm, which checks every compute node." \
     "nothing|gnoto config has no section nothing. Run $DIR/gnoto config to list them." \
     "slurm --probe --on|gnoto config slurm --probe takes nothing else." \
-    "--account=x|Usage: gnoto config [<section> [--on|--off] [--<key>=<value> ...] [--dry-run] [--yes]], gnoto config s3|sqs [--deploy] [--dry-run] [--yes], gnoto config systemd [--move], or gnoto config slurm --probe"; do
+    "--account=x|Usage: gnoto config [<section> [--on|--off] [--add] [--<key>=<value> ...] [--dry-run] [--yes]], gnoto config s3|sqs [--deploy] [--dry-run] [--yes], gnoto config systemd [--move], or gnoto config slurm --probe"; do
     read -r -a args <<< "${case%%|*}"
     check "config: refuses ${case%%|*}" "${case#*|}" "$(config_args "$DIR" "${args[@]}")"
 done

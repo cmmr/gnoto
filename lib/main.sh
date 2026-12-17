@@ -31,7 +31,7 @@ source "$CODE_DIR/lib/args.sh"
 
 usage() {
     echo "Usage: gnoto init --apptainer=/path/to/apptainer" >&2
-    echo "       gnoto config [<section> [--on|--off] [--<key>=<value> ...]]" >&2
+    echo "       gnoto config [<section> [--on|--off] [--add] [--<key>=<value> ...]]" >&2
     echo "       gnoto config s3|sqs [--deploy] [--profile=<name>] [--dry-run]" >&2
     echo "       gnoto config systemd [--move] [--dry-run]" >&2
     echo "       gnoto config slurm --probe" >&2

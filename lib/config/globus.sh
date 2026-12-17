@@ -17,5 +17,5 @@ config_setting globus cli_client_id text "" "Client ID of gnoto's Globus client,
 GNOTO_SECRETS+=(GLOBUS_CLI_CLIENT_ID)
 config_setting globus cli_client_secret secret "" "Its client secret"
 config_setting globus app_client_id text "" "Client ID of the dashboards' Globus app, a public client that returns to <results_base_url>/access.html"
-config_setting globus pipelines text "taxprofiler,biobakery" "Pipelines whose zips go to Globus, comma-separated; the rest go to S3"
+config_setting globus pipelines list "taxprofiler,biobakery" "Pipelines whose zips go to Globus, comma-separated; the rest go to S3"
 config_setting globus max_people int 20 "Most Globus identities one run is shared with"

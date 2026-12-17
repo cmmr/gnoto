@@ -3,7 +3,7 @@
 # section's settings or takes them as arguments, or turns a section on or off.
 #
 # Sourced by:  lib/main.sh, for
-#              gnoto config [<section> [--on|--off] [--<key>=<value> ...]],
+#              gnoto config [<section> [--on|--off] [--add] [--<key>=<value> ...]],
 #              gnoto config s3|sqs [--deploy] [--dry-run] [--yes], gnoto
 #              config systemd and gnoto config slurm --probe
 # Defines:     config_main, config_set, config_add_section, config_get,
@@ -20,7 +20,8 @@
 # gnoto config prints each section and what it's for. gnoto config <section>
 # asks for each of its settings, suggesting what the section's own suggest
 # function finds, or else the current value. Given settings as --<key>=<value>,
-# it sets those and asks nothing, and an empty value clears one. --on and --off
+# it sets those and asks nothing, and an empty value clears one. With --add, it
+# adds to what those settings, which must be lists, hold. --on and --off
 # set its enabled. When config.yaml doesn't have the section yet, any of these
 # adds the whole section, with what's given and suggestions for the rest, and
 # only that section, so config.yaml holds only what a site has chosen. A new
@@ -359,6 +360,19 @@ config_suggest() {
     printf '%s' "${!name}"
 }
 
+# Prints the comma-separated list $1 with each of the list $2's items it doesn't
+# have yet added to its end. A path's last slash makes no difference.
+config_list_add() {
+    local list="" item items=()
+    IFS=, read -ra items <<< "$1,$2"
+    for item in ${items[@]+"${items[@]}"}; do
+        item=$(sed 's/^ *//; s/ *$//' <<< "$item")
+        [[ -n $item && ",$list," != *",${item%/},"* && ",$list," != *",${item%/}/,"* ]] || continue
+        list+=${list:+,}$item
+    done
+    printf '%s' "$list"
+}
+
 # Prints what's wrong with a value for a type of setting, and returns 1, or
 # prints nothing
 config_check() {
@@ -484,10 +498,12 @@ config_add_parent() {
 }
 
 config_main() {
-    local usage="Usage: gnoto config [<section> [--on|--off] [--<key>=<value> ...] [--dry-run] [--yes]], gnoto config s3|sqs [--deploy] [--dry-run] [--yes], gnoto config systemd [--move], or gnoto config slurm --probe"
-    local word section short option="" present="" enabled key settings i why step_only=""
+    local usage="Usage: gnoto config [<section> [--on|--off] [--add] [--<key>=<value> ...] [--dry-run] [--yes]], gnoto config s3|sqs [--deploy] [--dry-run] [--yes], gnoto config systemd [--move], or gnoto config slurm --probe"
+    local word section short option="" present="" enabled key settings i why step_only="" name lists=() added=()
 
-    args_parse "$usage" "on off probe deploy move dry-run yes" "$@"
+    args_parse "$usage" "on off add probe deploy move dry-run yes" "$@"
+    [[ -z ${ARG_FLAGS[add]:-} || ${#ARG_KEYS[@]} -gt 0 ]] ||
+        fail "--add needs a setting to add to, as in $(gnoto_command config core --add --input_roots=/path)"
     if [[ ${#ARG_WORDS[@]} -eq 0 ]]; then
         [[ ${#ARG_KEYS[@]} -eq 0 && ${#ARG_FLAGS[@]} -eq 0 ]] || fail "$usage"
         for section in "${CONFIG_SECTIONS[@]}"; do
@@ -557,6 +573,19 @@ config_main() {
             fail "--$key: $section has no setting $key. Its settings are ${settings// /, }."
         fi
         why=$(config_check "${CONFIG_TYPE[$section.$key]}" "${ARG_VALUES[i]}") || fail "--$key: $why"
+        if [[ -n ${ARG_FLAGS[add]:-} ]]; then
+            if [[ ${CONFIG_TYPE[$section.$key]} != paths && ${CONFIG_TYPE[$section.$key]} != list ]]; then
+                for name in ${CONFIG_KEYS[$section]}; do
+                    [[ ${CONFIG_TYPE[$section.$name]} != paths && ${CONFIG_TYPE[$section.$name]} != list ]] || lists+=("--$name")
+                done
+                fail "--add is for settings that are lists, and $section.$key isn't one. ${lists[*]:+In $section, it takes ${lists[*]}.}"
+            fi
+            [[ -n ${ARG_VALUES[i]} ]] || fail "--$key: with --add, give what to add."
+            name=${section^^}_${key^^}
+            [[ $section != core ]] || name=${key^^}
+            ARG_VALUES[i]=$(config_list_add "${!name}" "${ARG_VALUES[i]}")
+            added+=("$section.$key is now ${ARG_VALUES[i]}.")
+        fi
         CONFIG_GIVEN[$key]=${ARG_VALUES[i]}
     done
     declare -gA CONFIG_NEW=()
@@ -600,6 +629,7 @@ config_main() {
         done
     fi
 
+    (( ${#added[@]} == 0 )) || printf '%s\n' "${added[@]}" >&2
     if [[ $section == core ]]; then
         echo "core is set, in $CONFIG_FILE." >&2
     elif [[ $(config_get "$section" enabled) == true ]]; then
