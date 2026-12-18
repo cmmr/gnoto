@@ -133,6 +133,11 @@ def attach(task, name, raw):
     return att
 
 
+def form_text(text):
+    """Text as Wrike writes it into a form's task, which gives + as &#43;"""
+    return html.escape(text).replace('+', '&#43;')
+
+
 def submit(body):
     """A form's task, as Wrike makes it: each answer where its question maps
     it, and the rest in the description, as the question's title in bold and
@@ -141,8 +146,8 @@ def submit(body):
     gnoto request's description, in part:
     <b>Taxonomy reference [--ampliseq.dada_ref_taxonomy]</b><br /><br /><b>Taxa to exclude
     [--ampliseq.exclude_taxa]</b><br />mitochondria<br />chloroplast<br /><br />
-    An answer given as "" is a question shown and left blank, and one not
-    given at all, a question the form hid."""
+    It writes + as &#43;. An answer given as "" is a question shown and left
+    blank, and one not given at all, a question the form hid."""
     form = STATE['forms'][body['form']]
     answers, upload = body.get('answers', {}), body.get('attachment')
     title, fields, blocks, seen = '', [], [], set()
@@ -153,7 +158,7 @@ def submit(body):
         seen.add(question['title'])
         if question['type'] == 'Attachment':
             if upload:
-                blocks.append(f"<b>{html.escape(question['title'])}</b><br />{html.escape(upload['name'])}<br />")
+                blocks.append(f"<b>{form_text(question['title'])}</b><br />{form_text(upload['name'])}<br />")
             continue
         if question['title'] not in answers:
             continue
@@ -166,8 +171,8 @@ def submit(body):
             if values:
                 fields.append({'id': where['customField'], 'value': values[0] if len(values) == 1 else json.dumps(values)})
         else:
-            blocks.append(f"<b>{html.escape(question['title'])}</b><br />"
-                          + ''.join(f"{html.escape(v)}<br />" for v in values))
+            blocks.append(f"<b>{form_text(question['title'])}</b><br />"
+                          + ''.join(f"{form_text(v)}<br />" for v in values))
     task = new_task(form['_folderId'], title, '<br />'.join(blocks), form.get('_status'), fields,
                     body.get('author'))
     if upload:

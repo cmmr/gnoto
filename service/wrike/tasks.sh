@@ -137,13 +137,19 @@ wrike_task_field() {
 # questions the form hid. A question with no key in its title is left out.
 # Several answers come back comma-separated, whether Wrike put them on lines of
 # their own or on one. Tags go and entities are decoded only after the split
-# on bold titles, so an answer's own text can't pose as a question. With
+# on bold titles, so an answer's own text can't pose as a question. Wrike
+# writes some characters as numeric entities, such as + as &#43;. With
 # titles, wrike_task_answers <task> titles prints the questions' whole titles,
 # keyed or not, as a JSON array.
 wrike_task_answers() {
     jq -c --arg mode "${2:-}" '
-        def text: gsub("<[^>]*>"; "") | gsub("&nbsp;|&#160;"; " ") | gsub("&lt;"; "<") | gsub("&gt;"; ">")
-            | gsub("&quot;"; "\"") | gsub("&#39;|&#x27;|&apos;"; [39] | implode) | gsub("&amp;"; "&")
+        def char: if . > 0 and . < 1114112 and (. < 55296 or . > 57343) then [.] | implode else "�" end;
+        def hex: ascii_downcase | explode | reduce .[] as $c (0; . * 16 + (if $c >= 97 then $c - 87 else $c - 48 end));
+        def text: gsub("<[^>]*>"; "") | gsub("&nbsp;"; " ") | gsub("&lt;"; "<") | gsub("&gt;"; ">")
+            | gsub("&quot;"; "\"") | gsub("&apos;"; [39] | implode)
+            | gsub("&#(?<n>[0-9]{1,7});"; .n | tonumber | char)
+            | gsub("&#[xX](?<n>[0-9a-fA-F]{1,6});"; .n | hex | char)
+            | gsub("&amp;"; "&") | gsub(" "; " ")
             | sub("^\\s+"; "") | sub("\\s+$"; "");
         ((.data[0] // .).description // "")
         | gsub("(?i)<br\\s*/?>|</p\\s*>|</li\\s*>|</div\\s*>"; "\n")

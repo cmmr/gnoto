@@ -334,6 +334,12 @@ check "a blank answer" '{"--taxprofiler.instrument_platform":"","--retention":"1
     "$(answers '<b>Instrument platform [--taxprofiler.instrument_platform]</b><br /><br /><b>Dashboard retention [--retention]</b><br />1 Month<br />')"
 check "entities decoded" '{"--previous_run":"https://x.example/a?b=1&c=2"}' \
     "$(answers '<b>Previous run [--previous_run]</b><br />https://x.example/a?b=1&amp;c=2<br />')"
+check "a numeric entity, as Wrike writes +" '{"--hostremoval_reference":"Human + PhiX"}' \
+    "$(answers '<b>Host removal [--hostremoval_reference]</b><br />Human &#43; PhiX<br />')"
+check "in hex, and a non-breaking space" '{"--title":"a+b c, d"}' \
+    "$(answers $'<b>Title [--title]</b><br />a&#x2B;b c&#44; d<br />')"
+check "an encoded entity stays as written" '{"--title":"&#43; &amp; �"}' \
+    "$(answers '<b>Title [--title]</b><br />&amp;#43; &amp;amp; &#0;<br />')"
 check "an answer's text can't pose as a question" '{"--previous_run":"<b>Host removal [--hostremoval_reference]</b>None"}' \
     "$(answers '<b>Previous run [--previous_run]</b><br />&lt;b&gt;Host removal [--hostremoval_reference]&lt;/b&gt;None<br />')"
 check "a question twice is read once" '{"--hostremoval_reference":"PhiX"}' \
@@ -368,6 +374,11 @@ TASK2=$(new_form_task "$(jq -cn --arg pipeline "$AMPLISEQ" '{"Title [--title]": 
 mkdir -p "$WORK/job2"
 out=$(wrike_job_file "$TASK2" "$(wrike_call GET "tasks/$TASK2")" "$WORK/job2" 2>&1)
 check "an answer gnoto doesn't take is turned down" "yes" "$(has "$out" "\"Maybe\" isn't an answer gnoto takes for --ampliseq.picrust")"
+TASK2H=$(new_form_task '{"Title [--title]": "Host", "Pipeline [pipeline]": "biobakery: shotgun metagenomes, taxa with MetaPhlAn and functions with HUMAnN",
+    "Host removal [--hostremoval_reference]": "Human + PhiX"}')
+mkdir -p "$WORK/job2h"
+wrike_job_file "$TASK2H" "$(wrike_call GET "tasks/$TASK2H")" "$WORK/job2h" > "$WORK/job2h/why" 2>&1
+check "an answer Wrike writes with &#43;" "Human + PhiX" "$(yq -r .hostremoval_reference "$WORK/job2h/job.yaml" 2> /dev/null || cat "$WORK/job2h/why")"
 TASK2R=$(new_form_task "$(jq -cn --arg pipeline "$AMPLISEQ" '{"Title [--title]": "No retention", "Pipeline [pipeline]": $pipeline}')")
 mkdir -p "$WORK/job2r"
 wrike_job_file "$TASK2R" "$(wrike_call GET "tasks/$TASK2R")" "$WORK/job2r" > /dev/null 2>&1
